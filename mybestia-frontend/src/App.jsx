@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import api from './api/axios';
+import { supabase } from './api/supabase';
 import {
   PawPrint, Download, RotateCcw, PlusCircle, Layers, Utensils, Sparkles, Sprout,
   Search, LayoutGrid, List, SearchX, RefreshCw, Plus, Database, X, Check,
@@ -179,13 +179,46 @@ export default function App() {
     }, 3000);
   };
 
+  // Ambil data hewan & riwayat log langsung dari Supabase
   const fetchAnimals = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/animals');
-      setAnimals(res.data);
+      const { data, error } = await supabase
+        .from('animals')
+        .select('*, care_logs(*)')
+        .order('id', { ascending: false });
+
+      if (error) throw error;
+
+      const mapped = (data || []).map((row) => ({
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        species: row.species,
+        enclosure: row.enclosure || '',
+        age: row.age || '',
+        gender: row.gender || 'Unsexed',
+        status: row.status || 'Sehat',
+        lastFed: row.last_fed ? row.last_fed.slice(0, 16) : '',
+        feedQuantity: row.feed_quantity || '',
+        lastSubstrateChange: row.last_substrate_change || '',
+        substrateType: row.substrate_type || '',
+        notes: row.notes || '',
+        history: (row.care_logs || [])
+          .sort((a, b) => new Date(b.date) - new Date(a.date))
+          .map((l) => ({
+            id: l.id,
+            type: l.type,
+            date: l.date ? l.date.slice(0, 16) : '',
+            detail: l.detail,
+            note: l.note || '',
+          })),
+      }));
+
+      setAnimals(mapped);
     } catch (err) {
-      showToast('Gagal mengambil data dari server Express!', 'error');
+      console.error(err);
+      showToast('Gagal mengambil data dari Supabase!', 'error');
     } finally {
       setLoading(false);
     }
@@ -243,12 +276,29 @@ export default function App() {
     e.preventDefault();
     const { animal, type } = quickLogModal;
     try {
-      await api.post(`/animals/${animal.id}/quick-log`, {
+      const { error: logErr } = await supabase.from('care_logs').insert({
+        animal_id: animal.id,
         type,
         date: quickLogForm.date,
         detail: quickLogForm.detail.trim(),
-        note: quickLogForm.note.trim(),
+        note: quickLogForm.note.trim() || null,
       });
+      if (logErr) throw logErr;
+
+      const updatePayload =
+        type === 'feed'
+          ? { last_fed: quickLogForm.date, feed_quantity: quickLogForm.detail.trim() }
+          : {
+              last_substrate_change: quickLogForm.date.split('T')[0],
+              substrate_type: quickLogForm.detail.trim(),
+            };
+
+      const { error: updErr } = await supabase
+        .from('animals')
+        .update(updatePayload)
+        .eq('id', animal.id);
+      if (updErr) throw updErr;
+
       showToast(
         type === 'feed'
           ? `Pakan untuk "${animal.name}" berhasil dicatat!`
@@ -257,6 +307,7 @@ export default function App() {
       setQuickLogModal({ open: false, animal: null, type: 'feed' });
       await fetchAnimals();
     } catch (err) {
+      console.error(err);
       showToast('Gagal menyimpan log perawatan', 'error');
     }
   };
@@ -300,17 +351,67 @@ export default function App() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    const payload = {
+      name: animalForm.name,
+      category: animalForm.category,
+      species: animalForm.species,
+      enclosure: animalForm.enclosure || null,
+      age: animalForm.age || null,
+      gender: animalForm.gender || 'Unsexed',
+      status: animalForm.status || 'Sehat',
+      last_fed: animalForm.lastFed || null,
+      feed_quantity: animalForm.feedQuantity || null,
+      last_substrate_change: animalForm.lastSubstrateChange || null,
+      substrate_type: animalForm.substrateType || null,
+      notes: animalForm.notes || null,
+    };
+
     try {
       if (formModal.editId) {
-        await api.put(`/animals/${formModal.editId}`, animalForm);
+        const { error } = await supabase
+          .from('animals')
+          .update(payload)
+          .eq('id', formModal.editId);
+        if (error) throw error;
         showToast(`Profil "${animalForm.name}" berhasil diperbarui!`);
       } else {
-        await api.post('/animals', animalForm);
+        const { data: inserted, error } = await supabase
+          .from('animals')
+          .insert(payload)
+          .select('id')
+          .single();
+        if (error) throw error;
+
+        const initialLogs = [];
+        if (animalForm.lastFed && animalForm.feedQuantity) {
+          initialLogs.push({
+            animal_id: inserted.id,
+            type: 'feed',
+            date: animalForm.lastFed,
+            detail: animalForm.feedQuantity,
+            note: 'Catatan pakan awal saat registrasi',
+          });
+        }
+        if (animalForm.lastSubstrateChange) {
+          initialLogs.push({
+            animal_id: inserted.id,
+            type: 'substrate',
+            date: `${animalForm.lastSubstrateChange}T09:00`,
+            detail: animalForm.substrateType || 'Substrate awal',
+            note: 'Catatan substrate awal saat registrasi',
+          });
+        }
+        if (initialLogs.length > 0) {
+          const { error: logErr } = await supabase.from('care_logs').insert(initialLogs);
+          if (logErr) throw logErr;
+        }
+
         showToast(`"${animalForm.name}" berhasil ditambahkan ke MyBestia!`);
       }
       setFormModal({ open: false, editId: null });
       await fetchAnimals();
     } catch (err) {
+      console.error(err);
       showToast('Gagal menyimpan data hewan', 'error');
     }
   };
@@ -325,12 +426,14 @@ export default function App() {
       variant: 'danger',
       onConfirm: async () => {
         try {
-          await api.delete(`/animals/${animal.id}`);
+          const { error } = await supabase.from('animals').delete().eq('id', animal.id);
+          if (error) throw error;
           showToast(`Data "${animal.name}" telah dihapus.`, 'info');
           setConfirmModal((prev) => ({ ...prev, open: false }));
           if (detailAnimalId === animal.id) setDetailAnimalId(null);
           await fetchAnimals();
         } catch (err) {
+          console.error(err);
           showToast('Gagal menghapus data hewan', 'error');
         }
       },
@@ -341,19 +444,132 @@ export default function App() {
     setConfirmModal({
       open: true,
       title: 'Muat Ulang Data Contoh?',
-      message: 'Data di database akan diganti dengan 5 contoh satwa eksotis & peliharaan (Tarantula, Leopard Gecko, Isopod, Kucing). Lanjutkan?',
+      message: 'Data di Supabase akan diganti dengan contoh koleksi satwa eksotis & peliharaan. Lanjutkan?',
       confirmText: 'Ya, Muat Contoh',
       variant: 'emerald',
       onConfirm: async () => {
         try {
-          await api.post('/animals/seed');
+          await supabase.from('animals').delete().neq('id', 0);
+
+          const relDateTime = (daysAgo, time) => {
+            const d = new Date();
+            d.setDate(d.getDate() - daysAgo);
+            return `${d.toISOString().split('T')[0]}T${time}`;
+          };
+          const relDate = (daysAgo) => {
+            const d = new Date();
+            d.setDate(d.getDate() - daysAgo);
+            return d.toISOString().split('T')[0];
+          };
+
+          const samples = [
+            {
+              name: 'Chaco',
+              category: 'Tarantula / Arachnid',
+              species: 'Grammostola pulchripes (Chaco Golden Knee)',
+              enclosure: 'Lemari Rak 1 • Terarium Bioaktif',
+              age: 'Juvenile',
+              gender: 'Unsexed',
+              status: 'Sehat',
+              last_fed: relDateTime(3, '20:15'),
+              feed_quantity: '2 ekor ulat hongkong',
+              last_substrate_change: relDate(24),
+              substrate_type: 'Cocopeat + Vermiculite Gold + Sphagnum Moss',
+              notes: 'Jinak dan nafsu makan bagus.',
+            },
+            {
+              name: 'Curly',
+              category: 'Tarantula / Arachnid',
+              species: 'Tliltocatl albopilosus Nicaragua (Curly Hair)',
+              enclosure: 'Lemari Rak 1 • Enclosure Sling',
+              age: 'Sling',
+              gender: 'Unsexed',
+              status: 'Sehat',
+              last_fed: relDateTime(2, '19:30'),
+              feed_quantity: '1 ekor ulat hongkong potong',
+              last_substrate_change: relDate(18),
+              substrate_type: 'Cocopeat lembap + Soft cork granule',
+              notes: 'Suka menggali liang di pojok enclosure.',
+            },
+            {
+              name: 'Incei',
+              category: 'Tarantula / Arachnid',
+              species: 'Holothele incei (Trinidad Olive)',
+              enclosure: 'Lemari Rak 1 • Enclosure Sling',
+              age: 'Sling',
+              gender: 'Unsexed',
+              status: 'Sehat',
+              last_fed: relDateTime(2, '19:45'),
+              feed_quantity: '1 ekor ulat hongkong kecil',
+              last_substrate_change: relDate(15),
+              substrate_type: 'Cocopeat + Sphagnum Moss',
+              notes: 'Heavy webber, aktif membuat terowongan jaring.',
+            },
+            {
+              name: 'Leo',
+              category: 'Reptil',
+              species: 'Eublepharis macularius (Leopard Gecko)',
+              enclosure: 'Enclosure 30x15x15 cm',
+              age: 'Juvenile (13 cm)',
+              gender: 'Unsexed',
+              status: 'Sehat',
+              last_fed: relDateTime(1, '18:30'),
+              feed_quantity: '4 ekor ulat hongkong + dusting CalciNut',
+              last_substrate_change: relDate(6),
+              substrate_type: 'Paper towel / Alas kering + moist hide',
+              notes: 'Kalsium CalciNut selalu tersedia di dish kecil.',
+            },
+            {
+              name: 'Koloni Cubaris',
+              category: 'Isopod / Invertebrata',
+              species: 'Cubaris murina & Springtails',
+              enclosure: 'Kontainer Kultur Bioaktif',
+              age: 'Koloni',
+              gender: 'Koloni',
+              status: 'Sehat',
+              last_fed: relDateTime(0, '08:30'),
+              feed_quantity: 'Daun kering, katsuobushi & taburan CalciNut',
+              last_substrate_change: relDate(35),
+              substrate_type: 'Cocopeat, vermiculite & daun kering',
+              notes: 'Kultur clean-up crew aktif berkembang biak.',
+            },
+          ];
+
+          const { data: insertedAnimals, error: insErr } = await supabase
+            .from('animals')
+            .insert(samples)
+            .select();
+          if (insErr) throw insErr;
+
+          const logsToInsert = (insertedAnimals || []).flatMap((a) => [
+            {
+              animal_id: a.id,
+              type: 'feed',
+              date: a.last_fed,
+              detail: a.feed_quantity,
+              note: 'Catatan pakan awal',
+            },
+            {
+              animal_id: a.id,
+              type: 'substrate',
+              date: `${a.last_substrate_change}T09:00`,
+              detail: a.substrate_type,
+              note: 'Setup media bioaktif',
+            },
+          ]);
+
+          if (logsToInsert.length > 0) {
+            await supabase.from('care_logs').insert(logsToInsert);
+          }
+
           setSearchQuery('');
           setFilterCategory('Semua');
           setFilterStatus('Semua');
           setConfirmModal((prev) => ({ ...prev, open: false }));
-          showToast('Data contoh MyBestia berhasil dimuat ke MySQL!');
+          showToast('Data contoh MyBestia berhasil dimuat ke Supabase!');
           await fetchAnimals();
         } catch (err) {
+          console.error(err);
           showToast('Gagal memuat data contoh', 'error');
         }
       },
@@ -568,7 +784,7 @@ export default function App() {
         <section>
           {loading ? (
             <div className="bg-white rounded-2xl p-12 border border-slate-200/80 text-center text-slate-500 text-sm">
-              Memuat data dari server MyBestia...
+              Memuat data dari Supabase...
             </div>
           ) : filteredAnimals.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 border border-slate-200/80 text-center">
@@ -813,7 +1029,7 @@ export default function App() {
           <p>&copy; 2026 <span className="font-semibold text-emerald-700">MyBestia</span> — Catatan Harian Pakan, Substrate & Perawatan Satwa.</p>
           <p className="flex items-center gap-1">
             <Database className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Terhubung ke Express REST API & MySQL</span>
+            <span>Terhubung ke Supabase Cloud</span>
           </p>
         </div>
       </footer>
@@ -865,7 +1081,7 @@ export default function App() {
                       required
                       value={quickLogForm.detail}
                       onChange={(e) => setQuickLogForm({ ...quickLogForm, detail: e.target.value })}
-                      placeholder="Contoh: 2 ekor kecoa dubia medium"
+                      placeholder="Contoh: 2 ekor ulat hongkong"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
                     />
                     <div className="flex flex-wrap gap-1.5 mt-2">
@@ -961,7 +1177,7 @@ export default function App() {
                       required
                       value={animalForm.name}
                       onChange={(e) => setAnimalForm({ ...animalForm, name: e.target.value })}
-                      placeholder="Contoh: Chaco, Yuzu, Mochi"
+                      placeholder="Contoh: Chaco, Leo, Mochi"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
                     />
                   </div>

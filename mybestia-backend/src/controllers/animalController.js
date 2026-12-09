@@ -1,6 +1,5 @@
 import pool from '../config/database.js';
 
-// Format datetime MySQL -> format input HTML (YYYY-MM-DDTHH:mm)
 const formatDateTime = (val) => {
   if (!val) return '';
   const d = new Date(val);
@@ -13,7 +12,6 @@ const formatDateTime = (val) => {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 };
 
-// Format date MySQL -> YYYY-MM-DD
 const formatDateOnly = (val) => {
   if (!val) return '';
   const d = new Date(val);
@@ -52,8 +50,8 @@ const mapAnimalRow = (row, logs) => ({
 // GET /api/animals
 export const getAllAnimals = async (req, res) => {
   try {
-    const [animals] = await pool.query('SELECT * FROM animals ORDER BY id DESC');
-    const [logs] = await pool.query('SELECT * FROM care_logs ORDER BY date DESC, id DESC');
+    const { rows: animals } = await pool.query('SELECT * FROM animals ORDER BY id DESC');
+    const { rows: logs } = await pool.query('SELECT * FROM care_logs ORDER BY date DESC, id DESC');
     res.json(animals.map((a) => mapAnimalRow(a, logs)));
   } catch (error) {
     res.status(500).json({ message: 'Gagal memuat data hewan', error: error.message });
@@ -63,32 +61,23 @@ export const getAllAnimals = async (req, res) => {
 // POST /api/animals
 export const createAnimal = async (req, res) => {
   const {
-    name,
-    category,
-    species,
-    enclosure,
-    age,
-    gender,
-    status,
-    lastFed,
-    feedQuantity,
-    lastSubstrateChange,
-    substrateType,
-    notes,
+    name, category, species, enclosure, age, gender, status,
+    lastFed, feedQuantity, lastSubstrateChange, substrateType, notes,
   } = req.body;
 
   if (!name || !species) {
     return res.status(400).json({ message: 'Nama dan spesies wajib diisi' });
   }
 
-  const conn = await pool.getConnection();
+  const client = await pool.connect();
   try {
-    await conn.beginTransaction();
+    await client.query('BEGIN');
 
-    const [result] = await conn.query(
+    const { rows } = await client.query(
       `INSERT INTO animals 
       (name, category, species, enclosure, age, gender, status, last_fed, feed_quantity, last_substrate_change, substrate_type, notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING id`,
       [
         name,
         category || 'Tarantula / Arachnid',
@@ -105,18 +94,18 @@ export const createAnimal = async (req, res) => {
       ]
     );
 
-    const animalId = result.insertId;
+    const animalId = rows[0].id;
 
     if (lastFed && feedQuantity) {
-      await conn.query(
-        `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES (?, 'feed', ?, ?, ?)`,
+      await client.query(
+        `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES ($1, 'feed', $2, $3, $4)`,
         [animalId, lastFed, feedQuantity, 'Catatan pakan awal saat registrasi']
       );
     }
 
     if (lastSubstrateChange) {
-      await conn.query(
-        `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES (?, 'substrate', ?, ?, ?)`,
+      await client.query(
+        `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES ($1, 'substrate', $2, $3, $4)`,
         [
           animalId,
           `${lastSubstrateChange} 09:00:00`,
@@ -126,13 +115,13 @@ export const createAnimal = async (req, res) => {
       );
     }
 
-    await conn.commit();
+    await client.query('COMMIT');
     res.status(201).json({ id: animalId, message: 'Hewan berhasil ditambahkan' });
   } catch (error) {
-    await conn.rollback();
+    await client.query('ROLLBACK');
     res.status(500).json({ message: 'Gagal menyimpan hewan', error: error.message });
   } finally {
-    conn.release();
+    client.release();
   }
 };
 
@@ -140,45 +129,26 @@ export const createAnimal = async (req, res) => {
 export const updateAnimal = async (req, res) => {
   const { id } = req.params;
   const {
-    name,
-    category,
-    species,
-    enclosure,
-    age,
-    gender,
-    status,
-    lastFed,
-    feedQuantity,
-    lastSubstrateChange,
-    substrateType,
-    notes,
+    name, category, species, enclosure, age, gender, status,
+    lastFed, feedQuantity, lastSubstrateChange, substrateType, notes,
   } = req.body;
 
   try {
-    const [result] = await pool.query(
+    const { rowCount } = await pool.query(
       `UPDATE animals SET 
-        name = ?, category = ?, species = ?, enclosure = ?, age = ?, gender = ?, 
-        status = ?, last_fed = ?, feed_quantity = ?, last_substrate_change = ?, 
-        substrate_type = ?, notes = ?
-       WHERE id = ?`,
+        name = $1, category = $2, species = $3, enclosure = $4, age = $5, gender = $6, 
+        status = $7, last_fed = $8, feed_quantity = $9, last_substrate_change = $10, 
+        substrate_type = $11, notes = $12, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $13`,
       [
-        name,
-        category,
-        species,
-        enclosure || null,
-        age || null,
-        gender || 'Unsexed',
-        status || 'Sehat',
-        lastFed || null,
-        feedQuantity || null,
-        lastSubstrateChange || null,
-        substrateType || null,
-        notes || null,
-        id,
+        name, category, species, enclosure || null, age || null,
+        gender || 'Unsexed', status || 'Sehat', lastFed || null,
+        feedQuantity || null, lastSubstrateChange || null, substrateType || null,
+        notes || null, id,
       ]
     );
 
-    if (result.affectedRows === 0) {
+    if (rowCount === 0) {
       return res.status(404).json({ message: 'Hewan tidak ditemukan' });
     }
     res.json({ message: 'Profil hewan berhasil diperbarui' });
@@ -190,8 +160,8 @@ export const updateAnimal = async (req, res) => {
 // DELETE /api/animals/:id
 export const deleteAnimal = async (req, res) => {
   try {
-    const [result] = await pool.query('DELETE FROM animals WHERE id = ?', [req.params.id]);
-    if (result.affectedRows === 0) {
+    const { rowCount } = await pool.query('DELETE FROM animals WHERE id = $1', [req.params.id]);
+    if (rowCount === 0) {
       return res.status(404).json({ message: 'Hewan tidak ditemukan' });
     }
     res.json({ message: 'Data hewan berhasil dihapus' });
@@ -209,39 +179,39 @@ export const createQuickLog = async (req, res) => {
     return res.status(400).json({ message: 'Tipe, tanggal, dan detail wajib diisi' });
   }
 
-  const conn = await pool.getConnection();
+  const client = await pool.connect();
   try {
-    await conn.beginTransaction();
+    await client.query('BEGIN');
 
-    await conn.query(
-      `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES (?, ?, ?, ?, ?)`,
+    await client.query(
+      `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES ($1, $2, $3, $4, $5)`,
       [id, type, date, detail, note || null]
     );
 
     if (type === 'feed') {
-      await conn.query(
-        `UPDATE animals SET last_fed = ?, feed_quantity = ? WHERE id = ?`,
+      await client.query(
+        `UPDATE animals SET last_fed = $1, feed_quantity = $2 WHERE id = $3`,
         [date, detail, id]
       );
     } else if (type === 'substrate') {
       const dateOnly = date.split('T')[0];
-      await conn.query(
-        `UPDATE animals SET last_substrate_change = ?, substrate_type = ? WHERE id = ?`,
+      await client.query(
+        `UPDATE animals SET last_substrate_change = $1, substrate_type = $2 WHERE id = $3`,
         [dateOnly, detail, id]
       );
     }
 
-    await conn.commit();
+    await client.query('COMMIT');
     res.status(201).json({ message: 'Log perawatan berhasil dicatat' });
   } catch (error) {
-    await conn.rollback();
+    await client.query('ROLLBACK');
     res.status(500).json({ message: 'Gagal mencatat log', error: error.message });
   } finally {
-    conn.release();
+    client.release();
   }
 };
 
-// POST /api/animals/seed - Muat 5 data contoh
+// POST /api/animals/seed
 export const seedSampleAnimals = async (req, res) => {
   const relDateTime = (daysAgo, time) => {
     const d = new Date();
@@ -348,46 +318,38 @@ export const seedSampleAnimals = async (req, res) => {
     },
   ];
 
-  const conn = await pool.getConnection();
+  const client = await pool.connect();
   try {
-    await conn.beginTransaction();
-    await conn.query('DELETE FROM care_logs');
-    await conn.query('DELETE FROM animals');
+    await client.query('BEGIN');
+    await client.query('DELETE FROM care_logs');
+    await client.query('DELETE FROM animals');
 
     for (const s of samples) {
-      const [resInsert] = await conn.query(
+      const { rows } = await client.query(
         `INSERT INTO animals 
         (name, category, species, enclosure, age, gender, status, last_fed, feed_quantity, last_substrate_change, substrate_type, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        RETURNING id`,
         [
-          s.name,
-          s.category,
-          s.species,
-          s.enclosure,
-          s.age,
-          s.gender,
-          s.status,
-          s.lastFed,
-          s.feedQuantity,
-          s.lastSubstrateChange,
-          s.substrateType,
-          s.notes,
+          s.name, s.category, s.species, s.enclosure, s.age, s.gender,
+          s.status, s.lastFed, s.feedQuantity, s.lastSubstrateChange,
+          s.substrateType, s.notes,
         ]
       );
       for (const log of s.logs) {
-        await conn.query(
-          `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES (?, ?, ?, ?, ?)`,
-          [resInsert.insertId, log.type, log.date, log.detail, log.note]
+        await client.query(
+          `INSERT INTO care_logs (animal_id, type, date, detail, note) VALUES ($1, $2, $3, $4, $5)`,
+          [rows[0].id, log.type, log.date, log.detail, log.note]
         );
       }
     }
 
-    await conn.commit();
-    res.json({ message: 'Data contoh berhasil dimuat ke MySQL' });
+    await client.query('COMMIT');
+    res.json({ message: 'Data contoh berhasil dimuat ke Supabase' });
   } catch (error) {
-    await conn.rollback();
+    await client.query('ROLLBACK');
     res.status(500).json({ message: 'Gagal memuat data contoh', error: error.message });
   } finally {
-    conn.release();
+    client.release();
   }
 };
