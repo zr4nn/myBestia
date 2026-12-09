@@ -36,6 +36,7 @@ import {
   FileText,
   AlertCircle,
   CheckCircle2,
+  LogOut,
 } from "lucide-react";
 
 const CATEGORIES = [
@@ -218,6 +219,13 @@ const StatusBadge = ({ status }) => {
 };
 
 export default function App() {
+  // Auth State
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isRegisterMode, setIsRegisterMode] = useState(false);
+  const [authForm, setAuthForm] = useState({ email: "", password: "" });
+
+  // Data & UI State
   const [animals, setAnimals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState("grid");
@@ -278,6 +286,22 @@ export default function App() {
     }, 3000);
   };
 
+  // Cek sesi login Supabase
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      setAuthLoading(false);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
   // Ambil data hewan & riwayat log langsung dari Supabase
   const fetchAnimals = async () => {
     try {
@@ -323,9 +347,43 @@ export default function App() {
     }
   };
 
+  // Jalankan fetchAnimals hanya saat user sudah login
   useEffect(() => {
-    fetchAnimals();
-  }, []);
+    if (session) {
+      fetchAnimals();
+    } else {
+      setAnimals([]);
+    }
+  }, [session]);
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      if (isRegisterMode) {
+        const { error } = await supabase.auth.signUp({
+          email: authForm.email,
+          password: authForm.password,
+        });
+        if (error) throw error;
+        showToast("Akun berhasil dibuat! Silakan masuk.");
+        setIsRegisterMode(false);
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authForm.email,
+          password: authForm.password,
+        });
+        if (error) throw error;
+        showToast("Berhasil masuk ke MyBestia!");
+      }
+    } catch (err) {
+      showToast(err.message || "Gagal autentikasi", "error");
+    }
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    showToast("Berhasil keluar akun.", "info");
+  };
 
   // Statistik Dashboard
   const stats = useMemo(() => {
@@ -558,7 +616,7 @@ export default function App() {
       open: true,
       title: "Muat Ulang Data Contoh?",
       message:
-        "Data di Supabase akan diganti dengan contoh koleksi satwa eksotis & peliharaan. Lanjutkan?",
+        "Data di akunmu akan diganti dengan contoh koleksi satwa eksotis & peliharaan. Lanjutkan?",
       confirmText: "Ya, Muat Contoh",
       variant: "emerald",
       onConfirm: async () => {
@@ -744,6 +802,109 @@ export default function App() {
     showToast("File CSV MyBestia berhasil diunduh!");
   };
 
+  // Screen Loading Sesi
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+        Memeriksa sesi akun...
+      </div>
+    );
+  }
+
+  // Screen Login / Register
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-gradient-to-r from-emerald-900 to-teal-800 p-6 text-white text-center">
+            <div className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-white/20">
+              <PawPrint className="w-6 h-6 text-emerald-200" />
+            </div>
+            <h1 className="text-xl font-bold">MyBestia</h1>
+            <p className="text-xs text-emerald-100/90 mt-1">
+              {isRegisterMode
+                ? "Buat akun baru untuk koleksi satwamu"
+                : "Masuk untuk mengelola catatan satwamu"}
+            </p>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} className="p-6 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">
+                Email
+              </label>
+              <input
+                type="email"
+                required
+                value={authForm.email}
+                onChange={(e) =>
+                  setAuthForm({ ...authForm, email: e.target.value })
+                }
+                placeholder="nama@email.com"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">
+                Password
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={authForm.password}
+                onChange={(e) =>
+                  setAuthForm({ ...authForm, password: e.target.value })
+                }
+                placeholder="Minimal 6 karakter"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+            >
+              {isRegisterMode ? "Daftar Sekarang" : "Masuk"}
+            </button>
+            <p className="text-center text-xs text-slate-500 pt-2">
+              {isRegisterMode ? "Sudah punya akun?" : "Belum punya akun?"}{" "}
+              <button
+                type="button"
+                onClick={() => setIsRegisterMode(!isRegisterMode)}
+                className="font-semibold text-emerald-700 hover:underline cursor-pointer"
+              >
+                {isRegisterMode ? "Masuk di sini" : "Daftar di sini"}
+              </button>
+            </p>
+          </form>
+        </div>
+
+        {/* TOASTS */}
+        <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`${
+                t.type === "error"
+                  ? "bg-red-600"
+                  : t.type === "info"
+                    ? "bg-slate-800"
+                    : "bg-emerald-800"
+              } text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-sm font-medium pointer-events-auto`}
+            >
+              {t.type === "error" ? (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>{t.message}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
       {/* Header */}
@@ -762,7 +923,7 @@ export default function App() {
                   </span>
                 </h1>
                 <p className="text-xs sm:text-sm text-emerald-100/90">
-                  Catatan Pakan, Substrate & Perawatan Satwa
+                  {session.user?.email}
                 </p>
               </div>
             </div>
@@ -788,6 +949,14 @@ export default function App() {
               >
                 <PlusCircle className="w-4 h-4 text-emerald-600" />
                 <span>Tambah Hewan</span>
+              </button>
+              <button
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-rose-500/20 hover:bg-rose-500/30 text-white border border-rose-300/30 transition-all cursor-pointer"
+                title="Keluar Akun"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden sm:inline">Keluar</span>
               </button>
             </div>
           </div>
@@ -1995,62 +2164,4 @@ export default function App() {
       </div>
     </div>
   );
-
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [authForm, setAuthForm] = useState({ email: "", password: "" });
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setAuthLoading(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  // Jalankan fetchAnimals hanya saat user sudah login
-  useEffect(() => {
-    if (session) {
-      fetchAnimals();
-    } else {
-      setAnimals([]);
-    }
-  }, [session]);
-
-  const handleAuthSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      if (isRegisterMode) {
-        const { error } = await supabase.auth.signUp({
-          email: authForm.email,
-          password: authForm.password,
-        });
-        if (error) throw error;
-        showToast("Akun berhasil dibuat! Silakan masuk.");
-        setIsRegisterMode(false);
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: authForm.email,
-          password: authForm.password,
-        });
-        if (error) throw error;
-        showToast("Berhasil masuk ke MyBestia!");
-      }
-    } catch (err) {
-      showToast(err.message || "Gagal autentikasi", "error");
-    }
-  };
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    showToast("Berhasil keluar akun.", "info");
-  };
 }
