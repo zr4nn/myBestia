@@ -223,7 +223,11 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [authForm, setAuthForm] = useState({ email: "", password: "" });
+  const [authForm, setAuthForm] = useState({
+    name: "",
+    email: "",
+    password: "",
+  });
 
   // Data & UI State
   const [animals, setAnimals] = useState([]);
@@ -363,6 +367,11 @@ export default function App() {
         const { error } = await supabase.auth.signUp({
           email: authForm.email,
           password: authForm.password,
+          options: {
+            data: {
+              display_name: authForm.name.trim(),
+            },
+          },
         });
         if (error) throw error;
         showToast("Akun berhasil dibuat! Silakan masuk.");
@@ -829,6 +838,23 @@ export default function App() {
           </div>
 
           <form onSubmit={handleAuthSubmit} className="p-6 space-y-4">
+            {isRegisterMode && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">
+                  Nama Pengguna
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={authForm.name}
+                  onChange={(e) =>
+                    setAuthForm({ ...authForm, name: e.target.value })
+                  }
+                  placeholder="Contoh: Nazran"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">
                 Email
@@ -923,7 +949,11 @@ export default function App() {
                   </span>
                 </h1>
                 <p className="text-xs sm:text-sm text-emerald-100/90">
-                  {session.user?.email}
+                  Halo,{" "}
+                  <span className="font-semibold">
+                    {session.user?.user_metadata?.display_name ||
+                      session.user?.email}
+                  </span>
                 </p>
               </div>
             </div>
