@@ -48,6 +48,8 @@ const CATEGORIES = [
   "Burung / Lainnya",
 ];
 
+const MOLT_CATEGORIES = ["Tarantula / Arachnid", "Reptil"];
+
 const STATUSES = [
   "Sehat",
   "Premolt / Shedding",
@@ -87,7 +89,7 @@ const getDaysDiff = (dateStr) => {
   return Math.floor((startToday - startTarget) / (1000 * 60 * 60 * 24));
 };
 
-const getRelativeTimeInfo = (dateStr, type = "feed") => {
+const getRelativeTimeInfo = (dateStr, type = "feed", category = "") => {
   const days = getDaysDiff(dateStr);
   if (days === null)
     return {
@@ -99,6 +101,30 @@ const getRelativeTimeInfo = (dateStr, type = "feed") => {
       label: "Terjadwal",
       badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
     };
+
+  if (type === "molt") {
+    if (category === "Tarantula / Arachnid" && days <= 7) {
+      return {
+        label: days === 0 ? "Hari ini (Taring lunak)" : `${days} hr lalu (Pemulihan)`,
+        badgeClass: "bg-purple-100 text-purple-800 border-purple-200",
+      };
+    }
+    if (days === 0)
+      return {
+        label: "Hari ini",
+        badgeClass: "bg-purple-100 text-purple-800 border-purple-200",
+      };
+    if (days === 1)
+      return {
+        label: "Kemarin (1 hr lalu)",
+        badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+      };
+    return {
+      label: `${days} hari lalu`,
+      badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
+    };
+  }
+
   if (days === 0)
     return {
       label: "Hari ini",
@@ -161,6 +187,9 @@ const formatDateTimeIndo = (dateTimeStr) => {
   }
   return datePart;
 };
+
+const getMoltTerm = (category) =>
+  category === "Reptil" ? "Shedding" : "Molting";
 
 const CategoryIcon = ({ category, className = "w-5 h-5" }) => {
   switch (category) {
@@ -240,7 +269,7 @@ export default function App() {
   // Toast State
   const [toasts, setToasts] = useState([]);
 
-  // Modal Quick Log State
+  // Modal Quick Log State (type: 'feed' | 'substrate' | 'molt')
   const [quickLogModal, setQuickLogModal] = useState({
     open: false,
     animal: null,
@@ -249,7 +278,9 @@ export default function App() {
   const [quickLogForm, setQuickLogForm] = useState({
     date: "",
     detail: "",
+    newSize: "",
     note: "",
+    setHealthy: true,
   });
 
   // Modal Tambah/Edit Hewan State
@@ -266,6 +297,8 @@ export default function App() {
     feedQuantity: "",
     lastSubstrateChange: "",
     substrateType: "",
+    lastMolted: "",
+    moltDetail: "",
     notes: "",
   });
 
@@ -330,6 +363,8 @@ export default function App() {
         feedQuantity: row.feed_quantity || "",
         lastSubstrateChange: row.last_substrate_change || "",
         substrateType: row.substrate_type || "",
+        lastMolted: row.last_molted || "",
+        moltDetail: row.molt_detail || "",
         notes: row.notes || "",
         history: (row.care_logs || [])
           .sort((a, b) => new Date(b.date) - new Date(a.date))
@@ -351,7 +386,6 @@ export default function App() {
     }
   };
 
-  // Jalankan fetchAnimals hanya saat user sudah login
   useEffect(() => {
     if (session) {
       fetchAnimals();
@@ -439,8 +473,14 @@ export default function App() {
       detail:
         type === "feed"
           ? animal.feedQuantity || ""
-          : animal.substrateType || "",
+          : type === "substrate"
+            ? animal.substrateType || ""
+            : animal.category === "Reptil"
+              ? "Shedding utuh / lengkap"
+              : "Molt sukses, exuvium utuh",
+      newSize: type === "molt" ? animal.age || "" : "",
       note: "",
+      setHealthy: true,
     });
   };
 
@@ -457,16 +497,29 @@ export default function App() {
       });
       if (logErr) throw logErr;
 
-      const updatePayload =
-        type === "feed"
-          ? {
-              last_fed: quickLogForm.date,
-              feed_quantity: quickLogForm.detail.trim(),
-            }
-          : {
-              last_substrate_change: quickLogForm.date.split("T")[0],
-              substrate_type: quickLogForm.detail.trim(),
-            };
+      let updatePayload = {};
+      if (type === "feed") {
+        updatePayload = {
+          last_fed: quickLogForm.date,
+          feed_quantity: quickLogForm.detail.trim(),
+        };
+      } else if (type === "substrate") {
+        updatePayload = {
+          last_substrate_change: quickLogForm.date.split("T")[0],
+          substrate_type: quickLogForm.detail.trim(),
+        };
+      } else if (type === "molt") {
+        updatePayload = {
+          last_molted: quickLogForm.date.split("T")[0],
+          molt_detail: quickLogForm.detail.trim(),
+          ...(quickLogForm.newSize.trim()
+            ? { age: quickLogForm.newSize.trim() }
+            : {}),
+          ...(quickLogForm.setHealthy && animal.status === "Premolt / Shedding"
+            ? { status: "Sehat" }
+            : {}),
+        };
+      }
 
       const { error: updErr } = await supabase
         .from("animals")
@@ -474,10 +527,13 @@ export default function App() {
         .eq("id", animal.id);
       if (updErr) throw updErr;
 
+      const term = getMoltTerm(animal.category);
       showToast(
         type === "feed"
           ? `Pakan untuk "${animal.name}" berhasil dicatat!`
-          : `Ganti substrate "${animal.name}" berhasil dicatat!`,
+          : type === "substrate"
+            ? `Ganti substrate "${animal.name}" berhasil dicatat!`
+            : `Catatan ${term} "${animal.name}" berhasil disimpan!`,
       );
       setQuickLogModal({ open: false, animal: null, type: "feed" });
       await fetchAnimals();
@@ -503,6 +559,8 @@ export default function App() {
         feedQuantity: animal.feedQuantity || "",
         lastSubstrateChange: animal.lastSubstrateChange || "",
         substrateType: animal.substrateType || "",
+        lastMolted: animal.lastMolted || "",
+        moltDetail: animal.moltDetail || "",
         notes: animal.notes || "",
       });
     } else {
@@ -519,6 +577,8 @@ export default function App() {
         feedQuantity: "",
         lastSubstrateChange: getTodayDateOnly(),
         substrateType: "",
+        lastMolted: "",
+        moltDetail: "",
         notes: "",
       });
     }
@@ -526,6 +586,7 @@ export default function App() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    const isMoltCat = MOLT_CATEGORIES.includes(animalForm.category);
     const payload = {
       name: animalForm.name,
       category: animalForm.category,
@@ -538,6 +599,8 @@ export default function App() {
       feed_quantity: animalForm.feedQuantity || null,
       last_substrate_change: animalForm.lastSubstrateChange || null,
       substrate_type: animalForm.substrateType || null,
+      last_molted: isMoltCat ? animalForm.lastMolted || null : null,
+      molt_detail: isMoltCat ? animalForm.moltDetail || null : null,
       notes: animalForm.notes || null,
     };
 
@@ -576,6 +639,17 @@ export default function App() {
             note: "Catatan substrate awal saat registrasi",
           });
         }
+        if (isMoltCat && animalForm.lastMolted) {
+          initialLogs.push({
+            animal_id: inserted.id,
+            type: "molt",
+            date: `${animalForm.lastMolted}T09:00`,
+            detail:
+              animalForm.moltDetail ||
+              `Catatan ${getMoltTerm(animalForm.category)} awal`,
+            note: `Catatan ${getMoltTerm(animalForm.category)} awal saat registrasi`,
+          });
+        }
         if (initialLogs.length > 0) {
           const { error: logErr } = await supabase
             .from("care_logs")
@@ -598,7 +672,7 @@ export default function App() {
     setConfirmModal({
       open: true,
       title: "Hapus Data Hewan?",
-      message: `Anda akan menghapus profil "${animal.name}" (${animal.species}) beserta seluruh riwayat pakan & substratenya dari database.`,
+      message: `Anda akan menghapus profil "${animal.name}" (${animal.species}) beserta seluruh riwayat pakan, substrate & moltnya dari database.`,
       confirmText: "Ya, Hapus",
       variant: "danger",
       onConfirm: async () => {
@@ -649,13 +723,15 @@ export default function App() {
               category: "Tarantula / Arachnid",
               species: "Grammostola pulchripes (Chaco Golden Knee)",
               enclosure: "Lemari Rak 1 • Terarium Bioaktif",
-              age: "Juvenile",
+              age: "Juvenile (~7 cm DLS)",
               gender: "Unsexed",
               status: "Sehat",
               last_fed: relDateTime(3, "20:15"),
               feed_quantity: "2 ekor ulat hongkong",
               last_substrate_change: relDate(24),
               substrate_type: "Cocopeat + Vermiculite Gold + Sphagnum Moss",
+              last_molted: relDate(42),
+              molt_detail: "Molt sukses, exuvium utuh",
               notes: "Jinak dan nafsu makan bagus.",
             },
             {
@@ -663,13 +739,15 @@ export default function App() {
               category: "Tarantula / Arachnid",
               species: "Tliltocatl albopilosus Nicaragua (Curly Hair)",
               enclosure: "Lemari Rak 1 • Enclosure Sling",
-              age: "Sling",
+              age: "Sling (~3.5 cm DLS)",
               gender: "Unsexed",
               status: "Sehat",
               last_fed: relDateTime(2, "19:30"),
               feed_quantity: "1 ekor ulat hongkong potong",
               last_substrate_change: relDate(18),
               substrate_type: "Cocopeat lembap + Soft cork granule",
+              last_molted: relDate(28),
+              molt_detail: "Molt lancar di dalam liang",
               notes: "Suka menggali liang di pojok enclosure.",
             },
             {
@@ -677,13 +755,15 @@ export default function App() {
               category: "Tarantula / Arachnid",
               species: "Holothele incei (Trinidad Olive)",
               enclosure: "Lemari Rak 1 • Enclosure Sling",
-              age: "Sling",
+              age: "Sling (~3 cm DLS)",
               gender: "Unsexed",
               status: "Sehat",
               last_fed: relDateTime(2, "19:45"),
               feed_quantity: "1 ekor ulat hongkong kecil",
               last_substrate_change: relDate(15),
               substrate_type: "Cocopeat + Sphagnum Moss",
+              last_molted: relDate(20),
+              molt_detail: "Molt sukses di terowongan jaring",
               notes: "Heavy webber, aktif membuat terowongan jaring.",
             },
             {
@@ -698,6 +778,8 @@ export default function App() {
               feed_quantity: "4 ekor ulat hongkong + dusting CalciNut",
               last_substrate_change: relDate(6),
               substrate_type: "Paper towel / Alas kering + moist hide",
+              last_molted: relDate(12),
+              molt_detail: "Shedding utuh & bersih sampai ujung jari",
               notes: "Kalsium CalciNut selalu tersedia di dish kecil.",
             },
             {
@@ -712,6 +794,8 @@ export default function App() {
               feed_quantity: "Daun kering, katsuobushi & taburan CalciNut",
               last_substrate_change: relDate(35),
               substrate_type: "Cocopeat, vermiculite & daun kering",
+              last_molted: null,
+              molt_detail: null,
               notes: "Kultur clean-up crew aktif berkembang biak.",
             },
           ];
@@ -722,22 +806,34 @@ export default function App() {
             .select();
           if (insErr) throw insErr;
 
-          const logsToInsert = (insertedAnimals || []).flatMap((a) => [
-            {
-              animal_id: a.id,
-              type: "feed",
-              date: a.last_fed,
-              detail: a.feed_quantity,
-              note: "Catatan pakan awal",
-            },
-            {
-              animal_id: a.id,
-              type: "substrate",
-              date: `${a.last_substrate_change}T09:00`,
-              detail: a.substrate_type,
-              note: "Setup media bioaktif",
-            },
-          ]);
+          const logsToInsert = (insertedAnimals || []).flatMap((a) => {
+            const base = [
+              {
+                animal_id: a.id,
+                type: "feed",
+                date: a.last_fed,
+                detail: a.feed_quantity,
+                note: "Catatan pakan awal",
+              },
+              {
+                animal_id: a.id,
+                type: "substrate",
+                date: `${a.last_substrate_change}T09:00`,
+                detail: a.substrate_type,
+                note: "Setup media bioaktif",
+              },
+            ];
+            if (a.last_molted) {
+              base.push({
+                animal_id: a.id,
+                type: "molt",
+                date: `${a.last_molted}T09:00`,
+                detail: a.molt_detail || "Molt / Shedding tercatat",
+                note: "Catatan riwayat awal",
+              });
+            }
+            return base;
+          });
 
           if (logsToInsert.length > 0) {
             await supabase.from("care_logs").insert(logsToInsert);
@@ -776,6 +872,8 @@ export default function App() {
       "Jumlah & Jenis Pakan",
       "Terakhir Ganti Substrate",
       "Jenis Substrate",
+      "Terakhir Molt/Shed",
+      "Keterangan Molt/Shed",
       "Catatan",
     ];
     const csvRows = [
@@ -794,6 +892,8 @@ export default function App() {
           `"${(a.feedQuantity || "").replace(/"/g, '""')}"`,
           `"${a.lastSubstrateChange || ""}"`,
           `"${(a.substrateType || "").replace(/"/g, '""')}"`,
+          `"${a.lastMolted || ""}"`,
+          `"${(a.moltDetail || "").replace(/"/g, '""')}"`,
           `"${(a.notes || "").replace(/"/g, '""')}"`,
         ].join(","),
       ),
@@ -1184,6 +1284,14 @@ export default function App() {
                   animal.lastSubstrateChange,
                   "substrate",
                 );
+                const isMoltCat = MOLT_CATEGORIES.includes(animal.category);
+                const moltInfo = isMoltCat
+                  ? getRelativeTimeInfo(
+                      animal.lastMolted,
+                      "molt",
+                      animal.category,
+                    )
+                  : null;
                 return (
                   <div
                     key={animal.id}
@@ -1275,11 +1383,43 @@ export default function App() {
                             : "Belum pernah dicatat"}
                         </p>
                       </div>
+
+                      {/* Box Molting / Shedding (Khusus Tarantula/Arachnid & Reptil) */}
+                      {isMoltCat && (
+                        <div className="bg-purple-50/50 border border-purple-100 rounded-xl p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1">
+                              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                              {animal.category === "Reptil"
+                                ? "Terakhir Shedding"
+                                : "Terakhir Molting"}
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${moltInfo.badgeClass}`}
+                            >
+                              {moltInfo.label}
+                            </span>
+                          </div>
+                          <p className="text-xs font-medium text-slate-700 truncate">
+                            {animal.moltDetail || (
+                              <span className="text-slate-400 font-normal italic">
+                                Belum ada catatan{" "}
+                                {getMoltTerm(animal.category).toLowerCase()}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {animal.lastMolted
+                              ? formatDateTimeIndo(animal.lastMolted)
+                              : "Belum pernah dicatat"}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {/* Footer Kartu */}
                     <div className="px-4 py-3 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           onClick={() => openQuickLog(animal, "feed")}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer"
@@ -1294,9 +1434,20 @@ export default function App() {
                           <RefreshCw className="w-3 h-3" />
                           <span>Substrate</span>
                         </button>
+                        {isMoltCat && (
+                          <button
+                            onClick={() => openQuickLog(animal, "molt")}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200/80 transition-colors cursor-pointer"
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            <span>
+                              {animal.category === "Reptil" ? "Shed" : "Molt"}
+                            </span>
+                          </button>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-0.5">
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <button
                           onClick={() => setDetailAnimalId(animal.id)}
                           className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"
@@ -1334,6 +1485,7 @@ export default function App() {
                       <th className="py-3.5 px-4">Kandang & Status</th>
                       <th className="py-3.5 px-4">Terakhir Makan & Pakan</th>
                       <th className="py-3.5 px-4">Ganti Substrate</th>
+                      <th className="py-3.5 px-4">Molt / Shedding</th>
                       <th className="py-3.5 px-4 text-right">Aksi Cepat</th>
                     </tr>
                   </thead>
@@ -1347,6 +1499,16 @@ export default function App() {
                         animal.lastSubstrateChange,
                         "substrate",
                       );
+                      const isMoltCat = MOLT_CATEGORIES.includes(
+                        animal.category,
+                      );
+                      const moltInfo = isMoltCat
+                        ? getRelativeTimeInfo(
+                            animal.lastMolted,
+                            "molt",
+                            animal.category,
+                          )
+                        : null;
                       return (
                         <tr key={animal.id} className="hover:bg-slate-50/90">
                           <td className="py-3.5 px-4">
@@ -1397,6 +1559,24 @@ export default function App() {
                               {animal.substrateType || "-"}
                             </div>
                           </td>
+                          <td className="py-3.5 px-4">
+                            {isMoltCat ? (
+                              <>
+                                <span
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${moltInfo.badgeClass}`}
+                                >
+                                  {moltInfo.label}
+                                </span>
+                                <div className="text-xs text-slate-500 mt-1 max-w-[180px] truncate">
+                                  {animal.moltDetail || "-"}
+                                </div>
+                              </>
+                            ) : (
+                              <span className="text-xs text-slate-400 italic">
+                                —
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="inline-flex items-center gap-1">
                               <button
@@ -1413,6 +1593,16 @@ export default function App() {
                               >
                                 Substrate
                               </button>
+                              {isMoltCat && (
+                                <button
+                                  onClick={() => openQuickLog(animal, "molt")}
+                                  className="px-2 py-1 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 cursor-pointer"
+                                >
+                                  {animal.category === "Reptil"
+                                    ? "Shed"
+                                    : "Molt"}
+                                </button>
+                              )}
                               <button
                                 onClick={() => setDetailAnimalId(animal.id)}
                                 className="p-1.5 text-slate-500 hover:text-emerald-600 rounded-lg cursor-pointer"
@@ -1469,19 +1659,31 @@ export default function App() {
           <div className="flex min-h-full items-center justify-center p-4">
             <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden">
               <div
-                className={`${quickLogModal.type === "feed" ? "bg-emerald-700" : "bg-teal-700"} px-6 py-4 text-white flex items-center justify-between`}
+                className={`${
+                  quickLogModal.type === "feed"
+                    ? "bg-emerald-700"
+                    : quickLogModal.type === "substrate"
+                      ? "bg-teal-700"
+                      : "bg-purple-700"
+                } px-6 py-4 text-white flex items-center justify-between`}
               >
                 <div className="flex items-center gap-2.5">
                   {quickLogModal.type === "feed" ? (
                     <Utensils className="w-5 h-5 text-emerald-200" />
-                  ) : (
+                  ) : quickLogModal.type === "substrate" ? (
                     <Sprout className="w-5 h-5 text-teal-200" />
+                  ) : (
+                    <Sparkles className="w-5 h-5 text-purple-200" />
                   )}
                   <div>
                     <h3 className="text-base font-bold">
                       {quickLogModal.type === "feed"
                         ? "Catat Pemberian Pakan"
-                        : "Catat Ganti Substrate / Alas"}
+                        : quickLogModal.type === "substrate"
+                          ? "Catat Ganti Substrate / Alas"
+                          : quickLogModal.animal.category === "Reptil"
+                            ? "Catat Shedding (Ganti Kulit)"
+                            : "Catat Molting (Ganti Eksoskeleton)"}
                     </h3>
                     <p className="text-xs text-white/85">
                       {quickLogModal.animal.name} (
@@ -1553,7 +1755,7 @@ export default function App() {
                       ))}
                     </div>
                   </div>
-                ) : (
+                ) : quickLogModal.type === "substrate" ? (
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                       Jenis Media / Substrate Baru *
@@ -1572,6 +1774,102 @@ export default function App() {
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
                     />
                   </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                        {quickLogModal.animal.category === "Reptil"
+                          ? "Kondisi Hasil Shedding *"
+                          : "Kondisi Hasil Molting *"}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={quickLogForm.detail}
+                        onChange={(e) =>
+                          setQuickLogForm({
+                            ...quickLogForm,
+                            detail: e.target.value,
+                          })
+                        }
+                        placeholder={
+                          quickLogModal.animal.category === "Reptil"
+                            ? "Contoh: Shedding utuh & bersih"
+                            : "Contoh: Molt sukses, exuvium utuh"
+                        }
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                      />
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {(quickLogModal.animal.category === "Reptil"
+                          ? [
+                              "Shedding utuh / lengkap",
+                              "Shedding dibantu rendam air hangat",
+                              "Sisa shed di ujung jari / ekor",
+                            ]
+                          : [
+                              "Molt sukses, exuvium utuh",
+                              "Molt di dalam liang / web",
+                              "Teridentifikasi Betina (Female)",
+                              "Teridentifikasi Jantan (Male)",
+                            ]
+                        ).map((sug) => (
+                          <button
+                            key={sug}
+                            type="button"
+                            onClick={() =>
+                              setQuickLogForm({ ...quickLogForm, detail: sug })
+                            }
+                            className="text-[11px] px-2 py-1 rounded-md bg-slate-100 hover:bg-purple-50 hover:text-purple-700 text-slate-600 cursor-pointer"
+                          >
+                            + {sug}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Perbarui Ukuran / Usia Setelahnya (Opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={quickLogForm.newSize}
+                        onChange={(e) =>
+                          setQuickLogForm({
+                            ...quickLogForm,
+                            newSize: e.target.value,
+                          })
+                        }
+                        placeholder={
+                          quickLogModal.animal.category === "Reptil"
+                            ? "Contoh: 15 cm"
+                            : "Contoh: Juvenile (~8 cm DLS)"
+                        }
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
+                      />
+                    </div>
+
+                    {quickLogModal.animal.status === "Premolt / Shedding" && (
+                      <label className="flex items-center gap-2 text-xs text-slate-700 bg-purple-50/70 p-3 rounded-xl border border-purple-100 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quickLogForm.setHealthy}
+                          onChange={(e) =>
+                            setQuickLogForm({
+                              ...quickLogForm,
+                              setHealthy: e.target.checked,
+                            })
+                          }
+                          className="rounded text-purple-600"
+                        />
+                        <span>
+                          Ubah status hewan dari{" "}
+                          <strong>Premolt / Shedding</strong> kembali menjadi{" "}
+                          <strong>Sehat</strong>
+                        </span>
+                      </label>
+                    )}
+                  </>
                 )}
 
                 <div>
@@ -1584,7 +1882,13 @@ export default function App() {
                     onChange={(e) =>
                       setQuickLogForm({ ...quickLogForm, note: e.target.value })
                     }
-                    placeholder="Contoh: Lahap dimakan, sekalian misting..."
+                    placeholder={
+                      quickLogModal.type === "molt"
+                        ? quickLogModal.animal.category === "Reptil"
+                          ? "Contoh: Nafsu makan langsung kembali normal..."
+                          : "Contoh: Puasa pakan 7-10 hari sampai taring mengeras..."
+                        : "Contoh: Lahap dimakan, sekalian misting..."
+                    }
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm"
                   />
                 </div>
@@ -1604,7 +1908,9 @@ export default function App() {
                     className={`inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer ${
                       quickLogModal.type === "feed"
                         ? "bg-emerald-600 hover:bg-emerald-700"
-                        : "bg-teal-600 hover:bg-teal-700"
+                        : quickLogModal.type === "substrate"
+                          ? "bg-teal-600 hover:bg-teal-700"
+                          : "bg-purple-600 hover:bg-purple-700"
                     }`}
                   >
                     <Check className="w-4 h-4" />
@@ -1853,6 +2159,64 @@ export default function App() {
                   </div>
                 </div>
 
+                {/* Form Molting / Shedding khusus kategori Tarantula/Arachnid & Reptil */}
+                {MOLT_CATEGORIES.includes(animalForm.category) && (
+                  <div className="bg-purple-50/60 border border-purple-200/70 rounded-xl p-4 space-y-4">
+                    <h4 className="text-xs font-bold text-purple-900 uppercase flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-purple-600" />
+                      <span>
+                        Data{" "}
+                        {animalForm.category === "Reptil"
+                          ? "Shedding (Ganti Kulit)"
+                          : "Molting (Ganti Eksoskeleton)"}{" "}
+                        Terakhir
+                      </span>
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Tanggal Terakhir{" "}
+                          {animalForm.category === "Reptil"
+                            ? "Shedding"
+                            : "Molting"}
+                        </label>
+                        <input
+                          type="date"
+                          value={animalForm.lastMolted}
+                          onChange={(e) =>
+                            setAnimalForm({
+                              ...animalForm,
+                              lastMolted: e.target.value,
+                            })
+                          }
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Keterangan Hasil
+                        </label>
+                        <input
+                          type="text"
+                          value={animalForm.moltDetail}
+                          onChange={(e) =>
+                            setAnimalForm({
+                              ...animalForm,
+                              moltDetail: e.target.value,
+                            })
+                          }
+                          placeholder={
+                            animalForm.category === "Reptil"
+                              ? "Contoh: Shedding utuh / lengkap"
+                              : "Contoh: Molt sukses, exuvium utuh"
+                          }
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 uppercase mb-1.5">
                     Catatan Perawatan
@@ -1940,7 +2304,7 @@ export default function App() {
                     </span>
                     <StatusBadge status={activeDetailAnimal.status} />
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => openQuickLog(activeDetailAnimal, "feed")}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
@@ -1957,10 +2321,30 @@ export default function App() {
                       <Sprout className="w-3.5 h-3.5" />
                       <span>Ganti Substrate</span>
                     </button>
+                    {MOLT_CATEGORIES.includes(activeDetailAnimal.category) && (
+                      <button
+                        onClick={() => openQuickLog(activeDetailAnimal, "molt")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>
+                          + Catat{" "}
+                          {activeDetailAnimal.category === "Reptil"
+                            ? "Shedding"
+                            : "Molting"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div
+                  className={`grid grid-cols-1 ${
+                    MOLT_CATEGORIES.includes(activeDetailAnimal.category)
+                      ? "sm:grid-cols-3"
+                      : "sm:grid-cols-2"
+                  } gap-3.5`}
+                >
                   <div className="bg-emerald-50/60 border border-emerald-200/70 rounded-xl p-4">
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-xs font-bold text-emerald-800 uppercase flex items-center gap-1.5">
@@ -2016,6 +2400,45 @@ export default function App() {
                         "Media alas belum dicatat"}
                     </p>
                   </div>
+
+                  {MOLT_CATEGORIES.includes(activeDetailAnimal.category) && (
+                    <div className="bg-purple-50/60 border border-purple-200/70 rounded-xl p-4">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-bold text-purple-800 uppercase flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                          {activeDetailAnimal.category === "Reptil"
+                            ? "Shedding"
+                            : "Molting"}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                            getRelativeTimeInfo(
+                              activeDetailAnimal.lastMolted,
+                              "molt",
+                              activeDetailAnimal.category,
+                            ).badgeClass
+                          }`}
+                        >
+                          {
+                            getRelativeTimeInfo(
+                              activeDetailAnimal.lastMolted,
+                              "molt",
+                              activeDetailAnimal.category,
+                            ).label
+                          }
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mb-1">
+                        {activeDetailAnimal.lastMolted
+                          ? formatDateTimeIndo(activeDetailAnimal.lastMolted)
+                          : "Belum pernah dicatat"}
+                      </p>
+                      <p className="text-sm font-bold text-slate-800">
+                        {activeDetailAnimal.moltDetail ||
+                          "Belum ada keterangan"}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-center">
@@ -2047,7 +2470,7 @@ export default function App() {
                   <div className="flex items-center justify-between mb-2.5">
                     <h4 className="text-xs font-semibold text-slate-500 uppercase flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Riwayat Aktivitas Pakan & Substrate</span>
+                      <span>Riwayat Aktivitas Pakan, Substrate & Molt</span>
                     </h4>
                     <span className="text-xs text-slate-400">
                       {activeDetailAnimal.history?.length || 0} catatan
@@ -2066,22 +2489,40 @@ export default function App() {
                           className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs"
                         >
                           <div
-                            className={`w-7 h-7 rounded-lg ${log.type === "feed" ? "bg-emerald-100 text-emerald-700" : "bg-teal-100 text-teal-700"} flex items-center justify-center shrink-0 mt-0.5`}
+                            className={`w-7 h-7 rounded-lg ${
+                              log.type === "feed"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : log.type === "substrate"
+                                  ? "bg-teal-100 text-teal-700"
+                                  : "bg-purple-100 text-purple-700"
+                            } flex items-center justify-center shrink-0 mt-0.5`}
                           >
                             {log.type === "feed" ? (
                               <Utensils className="w-3.5 h-3.5" />
-                            ) : (
+                            ) : log.type === "substrate" ? (
                               <Sprout className="w-3.5 h-3.5" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5" />
                             )}
                           </div>
                           <div className="flex-grow min-w-0">
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`font-bold ${log.type === "feed" ? "text-emerald-800" : "text-teal-800"}`}
+                                className={`font-bold ${
+                                  log.type === "feed"
+                                    ? "text-emerald-800"
+                                    : log.type === "substrate"
+                                      ? "text-teal-800"
+                                      : "text-purple-800"
+                                }`}
                               >
                                 {log.type === "feed"
                                   ? "Pemberian Pakan"
-                                  : "Ganti Substrate"}
+                                  : log.type === "substrate"
+                                    ? "Ganti Substrate"
+                                    : activeDetailAnimal.category === "Reptil"
+                                      ? "Shedding (Ganti Kulit)"
+                                      : "Molting (Ganti Eksoskeleton)"}
                               </span>
                               <span className="text-[11px] text-slate-400">
                                 {formatDateTimeIndo(log.date)}
