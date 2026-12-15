@@ -2,179 +2,162 @@ import {
   Utensils,
   Sprout,
   Sparkles,
-  RefreshCw,
   Plus,
   Eye,
   Pencil,
-  Trash2,
+  Archive,
   Box,
 } from "lucide-react";
-import { MOLT_CATEGORIES, getMoltTerm } from "../../constants/bestia";
+import { useLookups, labelOf } from "../../context/LookupsContext";
+import { buildAnimalBadges, formatDateTime } from "../../utils/dateHelpers";
 import {
-  getRelativeTimeInfo,
-  formatDateTimeIndo,
-} from "../../utils/dateHelpers";
+  MOLT_CATEGORIES,
+  getMoltTerm,
+} from "../../constants/bestia";
 import { CategoryIcon, getCategoryColors } from "../common/CategoryIcon";
 import { StatusBadge } from "../common/StatusBadge";
 
+export const TONE_CLASSES = {
+  rose: "bg-rose-50 text-rose-700 border-rose-200",
+  amber: "bg-amber-50 text-amber-700 border-amber-200",
+  emerald: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  slate: "bg-slate-100 text-slate-500 border-slate-200",
+};
+
+const TaskBox = ({ label, icon: Icon, tone, info, text, date, color, timezone }) => (
+  <div className={`${color} rounded-xl p-3 space-y-1`}>
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1">
+        <Icon className="w-3.5 h-3.5" /> {label}
+      </span>
+      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${TONE_CLASSES[tone]}`}>
+        {info.label}
+      </span>
+    </div>
+    <p className="text-xs font-semibold text-slate-800 truncate">
+      {text || <span className="text-slate-400 font-normal italic">Belum dicatat</span>}
+    </p>
+    <p className="text-[11px] text-slate-400">{formatDateTime(date, timezone)}</p>
+  </div>
+);
+
 export const AnimalCard = ({
   animal,
+  timezone,
+  schedulesByAnimal,
   onQuickLog,
   onViewDetail,
   onEdit,
-  onDelete,
+  onArchive,
 }) => {
-  const fedInfo = getRelativeTimeInfo(animal.lastFed, "feed");
-  const subInfo = getRelativeTimeInfo(animal.lastSubstrateChange, "substrate");
-  const isMoltCat = MOLT_CATEGORIES.includes(animal.category);
-  const moltInfo = isMoltCat
-    ? getRelativeTimeInfo(animal.lastMolted, "molt", animal.category)
-    : null;
+  const lookups = useLookups();
+  const badges = buildAnimalBadges(animal, schedulesByAnimal, timezone);
+  const canMolt = MOLT_CATEGORIES.includes(animal.category_code);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-300/80 transition-all flex flex-col justify-between overflow-hidden group">
+      {animal.coverUrl && (
+        <button
+          onClick={() => onViewDetail(animal.id)}
+          className="block h-36 w-full overflow-hidden cursor-pointer"
+        >
+          <img
+            src={animal.coverUrl}
+            alt={animal.name}
+            loading="lazy"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
+        </button>
+      )}
+
       <div className="p-5 space-y-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-11 h-11 rounded-xl ${getCategoryColors(animal.category)} flex items-center justify-center shrink-0`}
+              className={`w-11 h-11 rounded-xl ${getCategoryColors(animal.category_code)} flex items-center justify-center shrink-0`}
             >
-              <CategoryIcon category={animal.category} />
+              <CategoryIcon category={animal.category_code} />
             </div>
             <div className="min-w-0">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block truncate">
-                {animal.category}
+                {labelOf(lookups.categories, animal.category_code)}
               </span>
               <h3 className="text-base font-bold text-slate-800 group-hover:text-emerald-700 transition-colors truncate">
                 {animal.name}
               </h3>
-              <p className="text-xs text-slate-500 italic truncate">
-                {animal.species}
-              </p>
+              <p className="text-xs text-slate-500 italic truncate">{animal.species}</p>
             </div>
           </div>
-          <StatusBadge status={animal.status} />
+          <StatusBadge
+            code={animal.status_code}
+            label={labelOf(lookups.statuses, animal.status_code)}
+          />
         </div>
 
         <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
           <span className="flex items-center gap-1 truncate max-w-[65%]">
             <Box className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate">
-              {animal.enclosure || "Tanpa label kandang"}
-            </span>
+            {animal.enclosure_label || "Tanpa label kandang"}
           </span>
           <span className="font-medium text-slate-600 shrink-0">
-            {animal.age || "-"}
+            {animal.age_or_size || "-"}
           </span>
         </div>
 
-        {/* Box Pakan */}
-        <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3 space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider flex items-center gap-1">
-              <Utensils className="w-3.5 h-3.5 text-emerald-600" />
-              Terakhir Makan
-            </span>
-            <span
-              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${fedInfo.badgeClass}`}
-            >
-              {fedInfo.label}
-            </span>
-          </div>
-          <p className="text-xs font-semibold text-slate-800 truncate">
-            {animal.feedQuantity || (
-              <span className="text-slate-400 font-normal italic">
-                Belum ada catatan pakan
-              </span>
-            )}
-          </p>
-          <p className="text-[11px] text-slate-400">
-            {formatDateTimeIndo(animal.lastFed)}
-          </p>
-        </div>
-
-        {/* Box Substrate */}
-        <div className="bg-teal-50/40 border border-teal-100/80 rounded-xl p-3 space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-teal-800 uppercase tracking-wider flex items-center gap-1">
-              <Sprout className="w-3.5 h-3.5 text-teal-600" />
-              Ganti Substrate
-            </span>
-            <span
-              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${subInfo.badgeClass}`}
-            >
-              {subInfo.label}
-            </span>
-          </div>
-          <p className="text-xs font-medium text-slate-700 truncate">
-            {animal.substrateType || (
-              <span className="text-slate-400 font-normal italic">
-                Media alas belum dicatat
-              </span>
-            )}
-          </p>
-          <p className="text-[11px] text-slate-400">
-            {animal.lastSubstrateChange
-              ? formatDateTimeIndo(animal.lastSubstrateChange)
-              : "Belum pernah dicatat"}
-          </p>
-        </div>
-
-        {/* Box Molting / Shedding */}
-        {isMoltCat && (
-          <div className="bg-purple-50/50 border border-purple-100 rounded-xl p-3 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-purple-800 uppercase tracking-wider flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                {animal.category === "Reptil"
-                  ? "Terakhir Shedding"
-                  : "Terakhir Molting"}
-              </span>
-              <span
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${moltInfo.badgeClass}`}
-              >
-                {moltInfo.label}
-              </span>
-            </div>
-            <p className="text-xs font-medium text-slate-700 truncate">
-              {animal.moltDetail || (
-                <span className="text-slate-400 font-normal italic">
-                  Belum ada catatan {getMoltTerm(animal.category).toLowerCase()}
-                </span>
-              )}
-            </p>
-            <p className="text-[11px] text-slate-400">
-              {animal.lastMolted
-                ? formatDateTimeIndo(animal.lastMolted)
-                : "Belum pernah dicatat"}
-            </p>
-          </div>
+        <TaskBox
+          label="Makan"
+          icon={Utensils}
+          info={badges.feeding}
+          tone={badges.feeding.tone}
+          text={animal.feed_summary}
+          date={animal.last_fed}
+          timezone={timezone}
+          color="bg-emerald-50/50 border border-emerald-100"
+        />
+        <TaskBox
+          label="Substrate"
+          icon={Sprout}
+          info={badges.substrate}
+          tone={badges.substrate.tone}
+          text={animal.substrate_summary}
+          date={animal.last_substrate_change}
+          timezone={timezone}
+          color="bg-teal-50/40 border border-teal-100/80"
+        />
+        {canMolt && (
+          <TaskBox
+            label={`Terakhir ${getMoltTerm(animal.category_code)}`}
+            icon={Sparkles}
+            info={badges.molt}
+            tone={badges.molt.tone}
+            text={animal.molt_summary}
+            date={animal.last_molted}
+            timezone={timezone}
+            color="bg-purple-50/50 border border-purple-100"
+          />
         )}
       </div>
 
       <div className="px-4 py-3 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
-            onClick={() => onQuickLog(animal, "feed")}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors cursor-pointer"
+            onClick={() => onQuickLog(animal, "feeding")}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Makan</span>
+            <Plus className="w-3.5 h-3.5" /> Makan
           </button>
           <button
             onClick={() => onQuickLog(animal, "substrate")}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 transition-colors cursor-pointer"
           >
-            <RefreshCw className="w-3 h-3" />
-            <span>Substrate</span>
+            Substrate
           </button>
-          {isMoltCat && (
+          {canMolt && (
             <button
               onClick={() => onQuickLog(animal, "molt")}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200/80 transition-colors cursor-pointer"
             >
-              <Sparkles className="w-3 h-3" />
-              <span>{animal.category === "Reptil" ? "Shed" : "Molt"}</span>
+              {animal.category_code === "reptil" ? "Shed" : "Molt"}
             </button>
           )}
         </div>
@@ -183,7 +166,7 @@ export const AnimalCard = ({
           <button
             onClick={() => onViewDetail(animal.id)}
             className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"
-            title="Detail & Riwayat"
+            title="Detail & riwayat"
           >
             <Eye className="w-4 h-4" />
           </button>
@@ -195,11 +178,11 @@ export const AnimalCard = ({
             <Pencil className="w-4 h-4" />
           </button>
           <button
-            onClick={() => onDelete(animal)}
-            className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
-            title="Hapus"
+            onClick={() => onArchive(animal)}
+            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+            title="Arsipkan"
           >
-            <Trash2 className="w-4 h-4" />
+            <Archive className="w-4 h-4" />
           </button>
         </div>
       </div>
