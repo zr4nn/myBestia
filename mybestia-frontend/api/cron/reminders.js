@@ -46,7 +46,9 @@ const renderDigest = (items) => `
 `;
 
 export default async function handler(req, res) {
-  if (req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret || req.headers.authorization !== `Bearer ${cronSecret}`) {
+    if (!cronSecret) console.error("Cron: CRON_SECRET tidak diset.");
     return res.status(401).json({ error: "Unauthorized" });
   }
 
@@ -55,8 +57,19 @@ export default async function handler(req, res) {
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.REMINDER_FROM || "MyBestia <onboarding@resend.dev>";
 
-  if (!supabaseUrl || !serviceKey || !resendKey) {
-    return res.status(500).json({ error: "Environment cron belum lengkap." });
+  const missing = Object.entries({
+    VITE_SUPABASE_URL: supabaseUrl,
+    SUPABASE_SERVICE_ROLE_KEY: serviceKey,
+    RESEND_API_KEY: resendKey,
+  })
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+
+  if (missing.length) {
+    console.error("Cron: environment belum lengkap:", missing.join(", "));
+    return res
+      .status(500)
+      .json({ error: `Environment cron belum lengkap: ${missing.join(", ")}` });
   }
 
   const supabase = createClient(supabaseUrl, serviceKey, {
@@ -75,25 +88,38 @@ export default async function handler(req, res) {
   }
 
   let sent = 0;
+  const errors = [];
   for (const items of byUser.values()) {
     const email = items[0].email;
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: email,
-        subject: `${items.length} tugas perawatan menunggu`,
-        html: renderDigest(items),
-      }),
-    });
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: email,
+          subject: `${items.length} tugas perawatan menunggu`,
+          html: renderDigest(items),
+        }),
+      });
 
-    if (!response.ok) continue;
+      if (!response.ok) {
+        const detail = `Resend ${response.status}: ${(await response.text()).slice(0, 500)}`;
+        console.error("Cron: email gagal", email, detail);
+        errors.push({ email, error: detail });
+        continue;
+      }
+    } catch (err) {
+      const detail = err?.message || String(err);
+      console.error("Cron: request email gagal", email, detail);
+      errors.push({ email, error: detail });
+      continue;
+    }
 
-    await supabase.from("reminder_states").upsert(
+    const { error: stateError } = await supabase.from("reminder_states").upsert(
       items.map((item) => ({
         user_id: item.user_id,
         animal_id: item.animal_id,
@@ -102,8 +128,14 @@ export default async function handler(req, res) {
       })),
       { onConflict: "animal_id,task_type_code" },
     );
+    if (stateError) {
+      console.error("Cron: gagal simpan reminder_states", email, stateError.message);
+      errors.push({ email, error: `state: ${stateError.message}` });
+    }
     sent += 1;
   }
 
-  return res.status(200).json({ sent, tasks: due.length });
+  const payload = { sent, tasks: due.length };
+  if (errors.length) payload.errors = errors;
+  return res.status(200).json(payload);
 }
