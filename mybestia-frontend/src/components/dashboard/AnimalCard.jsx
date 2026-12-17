@@ -69,7 +69,7 @@ export const AnimalCard = ({
       {animal.coverUrl && (
         <button
           onClick={() => onViewDetail(animal.id)}
-          className="block h-24 md:h-36 w-full overflow-hidden cursor-pointer"
+          className="hidden md:block h-36 w-full overflow-hidden cursor-pointer"
         >
           <img
             src={animal.coverUrl}
@@ -80,14 +80,46 @@ export const AnimalCard = ({
         </button>
       )}
 
-      <div className="md:hidden p-3 space-y-2">
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold text-slate-800 truncate">
-              {animal.name}
-            </h3>
+      <div className="md:hidden flex items-center gap-2.5 p-2.5">
+        <button
+          onClick={() => onViewDetail(animal.id)}
+          aria-label={`Detail ${animal.name}`}
+          className="w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-slate-100 cursor-pointer"
+        >
+          {animal.coverUrl ? (
+            <img
+              src={animal.coverUrl}
+              alt={animal.name}
+              loading="lazy"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+          ) : (
             <span
-              className={`mt-1 inline-flex max-w-full items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold border ${
+              className={`w-full h-full flex items-center justify-center ${getCategoryColors(animal.category_code)}`}
+            >
+              <CategoryIcon
+                category={animal.category_code}
+                className="w-7 h-7"
+              />
+            </span>
+          )}
+        </button>
+
+        <div className="min-w-0 flex-1 flex flex-col justify-between gap-1 py-0.5">
+          <div className="min-w-0">
+            <div className="flex items-baseline justify-between gap-1.5">
+              <h3 className="text-sm font-bold text-slate-800 truncate">
+                {animal.name}
+              </h3>
+              <span className="shrink-0 max-w-[32%] truncate text-[9px] font-semibold text-slate-400">
+                {animal.age_or_size || "-"}
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-500 italic truncate">
+              {animal.species || "-"}
+            </p>
+            <span
+              className={`mt-0.5 inline-flex max-w-full items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold border ${
                 STATUS_STYLES[animal.status_code] ||
                 "bg-slate-50 text-slate-600 border-slate-200"
               }`}
@@ -100,39 +132,38 @@ export const AnimalCard = ({
               <span className="truncate">{statusLabel}</span>
             </span>
           </div>
-          <span className="inline-block max-w-[42%] truncate text-[9px] font-semibold text-slate-400 shrink-0">
-            {animal.age_or_size || "-"}
-          </span>
-        </div>
 
-        <div className="flex items-center gap-1">
-          {compactTasks.map(({ label, icon: Icon, info }) => (
-            <span
-              key={label}
-              title={`${label}: ${info.label}`}
-              aria-label={`${label}: ${info.label}`}
-              className={`inline-flex items-center justify-center w-6 h-6 rounded-md border ${TONE_CLASSES[info.tone]}`}
-            >
-              <Icon className="w-3 h-3" />
-            </span>
-          ))}
-        </div>
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex items-center gap-1">
+              {compactTasks.map(({ label, icon: Icon, info }) => (
+                <span
+                  key={label}
+                  title={`${label}: ${info.label}`}
+                  aria-label={`${label}: ${info.label}`}
+                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border ${TONE_CLASSES[info.tone]}`}
+                >
+                  <Icon className="w-2.5 h-2.5" />
+                </span>
+              ))}
+            </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => onQuickLog(animal, "feeding")}
-            className="flex-1 inline-flex items-center justify-center gap-0.5 px-1.5 py-1.5 rounded-lg text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
-          >
-            <Plus className="w-3 h-3" /> Makan
-          </button>
-          <button
-            onClick={() => onViewDetail(animal.id)}
-            className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"
-            title="Detail & riwayat"
-            aria-label="Detail & riwayat"
-          >
-            <Eye className="w-4 h-4" />
-          </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                onClick={() => onQuickLog(animal, "feeding")}
+                className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+              >
+                <Plus className="w-3 h-3" /> Makan
+              </button>
+              <button
+                onClick={() => onViewDetail(animal.id)}
+                className="p-1 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-md cursor-pointer"
+                title="Detail & riwayat"
+                aria-label="Detail & riwayat"
+              >
+                <Eye className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 

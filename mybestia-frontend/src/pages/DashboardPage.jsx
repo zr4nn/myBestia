@@ -256,7 +256,7 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
           </div>
         </div>
       ) : viewMode === "grid" ? (
-        <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-5 px-2 md:px-0">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 md:gap-5 px-2 md:px-0">
           {filtered.map((animal) => (
             <AnimalCard
               key={animal.id}
