@@ -22,7 +22,10 @@ export const PhotoLightbox = ({ src, alt, onClose }) => {
   return createPortal(
     <div
       className="fixed inset-0 z-[70] bg-slate-950/95 flex items-center justify-center p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={alt || "Preview foto"}

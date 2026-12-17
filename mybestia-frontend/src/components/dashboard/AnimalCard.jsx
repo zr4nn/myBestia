@@ -82,7 +82,13 @@ export const AnimalCard = ({
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-300/80 transition-all flex flex-col justify-between overflow-hidden group">
+    <div
+      onClick={(e) => {
+        if (e.target.closest("button, a, input, select, textarea")) return;
+        onViewDetail(animal.id);
+      }}
+      className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-300/80 transition-all flex flex-col justify-between overflow-hidden group cursor-pointer"
+    >
       {animal.coverUrl && (
         <button
           onClick={() => setPreview(animal.coverUrl)}
