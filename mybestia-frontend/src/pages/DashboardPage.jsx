@@ -127,8 +127,8 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-3.5 md:space-y-5">
+      <div className="hidden md:flex md:flex-row md:items-center md:justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
             Koleksi Satwa
@@ -145,10 +145,26 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
         </button>
       </div>
 
+      <div className="px-2 lg:px-0">
+        <FilterBar
+          searchQuery={search}
+          setSearchQuery={setSearch}
+          filterCategory={filterCategory}
+          setFilterCategory={setFilterCategory}
+          filterStatus={filterStatus}
+          setFilterStatus={setFilterStatus}
+          filterEnclosure={filterEnclosure}
+          setFilterEnclosure={setFilterEnclosure}
+          enclosures={enclosures}
+          viewMode={viewMode}
+          setViewMode={changeView}
+        />
+      </div>
+
       {reminders.length > 0 && (
         <button
           onClick={() => navigate("/pengingat")}
-          className="w-full text-left bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 hover:bg-amber-100 transition-colors cursor-pointer"
+          className="mx-2 lg:mx-0 w-auto text-left bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 hover:bg-amber-100 transition-colors cursor-pointer"
         >
           <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
             <Bell className="w-5 h-5" />
@@ -171,25 +187,29 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
         </button>
       )}
 
-      <FilterBar
-        searchQuery={search}
-        setSearchQuery={setSearch}
-        filterCategory={filterCategory}
-        setFilterCategory={setFilterCategory}
-        filterStatus={filterStatus}
-        setFilterStatus={setFilterStatus}
-        filterEnclosure={filterEnclosure}
-        setFilterEnclosure={setFilterEnclosure}
-        enclosures={enclosures}
-        viewMode={viewMode}
-        setViewMode={changeView}
-      />
-
       {error && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 flex items-center justify-between gap-3">
           <span>{error}</span>
           <button className={btnSecondary} onClick={load}>
             <RefreshCw className="w-4 h-4" /> Coba lagi
+          </button>
+        </div>
+      )}
+
+      {!loading && filtered.length > 0 && (
+        <div className="md:hidden flex items-center justify-between px-2 pt-1">
+          <div>
+            <h2 className="text-base font-bold text-slate-800">Koleksi Saya</h2>
+            <p className="text-[11px] text-slate-500">
+              {filtered.length} dari {animals.length} hewan
+            </p>
+          </div>
+          <button
+            onClick={() => setFormModal({ open: true, animal: null })}
+            aria-label="Tambah hewan"
+            className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm transition-colors cursor-pointer"
+          >
+            <PlusCircle className="w-5 h-5" />
           </button>
         </div>
       )}
