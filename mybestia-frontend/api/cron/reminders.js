@@ -1,10 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 
-const TASK_LABELS = {
-  feeding: "Pakan",
-  substrate: "Substrate",
-  molt_check: "Cek Molting",
+const TASK_META = {
+  feeding: { label: "Pakan", color: "#047857", bg: "#d1fae5" },
+  substrate: { label: "Substrate", color: "#0369a1", bg: "#e0f2fe" },
+  molt_check: { label: "Cek Molting", color: "#b45309", bg: "#fef3c7" },
 };
+
+// APP_URL opsional; fallback ke domain produksi.
+const APP_URL = (
+  process.env.APP_URL || "https://mybestia-frontend.vercel.app"
+).replace(/\/$/, "");
 
 const esc = (value) =>
   String(value ?? "")
@@ -21,29 +26,147 @@ const formatDate = (value) =>
     year: "numeric",
   }).format(new Date(value));
 
-const renderDigest = (items) => `
-  <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1e293b">
-    <h2 style="color:#065f46">MyBestia — tugas perawatan hari ini</h2>
-    <p style="font-size:14px;color:#475569">
-      ${items.length} tugas sudah jatuh tempo. Buka aplikasi untuk mencatat perawatan.
-    </p>
-    <ul style="padding-left:18px;font-size:14px">
-      ${items
-        .map(
-          (item) => `<li style="margin-bottom:8px">
-            <strong>${esc(item.animal_name)}</strong> — ${esc(TASK_LABELS[item.task_type_code] || item.task_type_code)}
-            <br /><span style="color:#64748b;font-size:12px">
-              Terakhir: ${formatDate(item.last_done)} · setiap ${item.interval_days} hari
-            </span>
-          </li>`,
-        )
-        .join("")}
-    </ul>
-    <p style="font-size:12px;color:#94a3b8">
-      Matikan email pengingat kapan saja di halaman Pengaturan MyBestia.
-    </p>
-  </div>
-`;
+const taskMeta = (code) =>
+  TASK_META[code] || { label: code, color: "#475569", bg: "#f1f5f9" };
+
+const overdueLabel = (item) => {
+  const days =
+    Math.floor((Date.now() - new Date(item.last_done).getTime()) / 86_400_000) -
+    item.interval_days;
+  return days > 0 ? `Telat ${days} hari` : "Jatuh tempo";
+};
+
+const groupByAnimal = (items) => {
+  const groups = new Map();
+  for (const item of items) {
+    if (!groups.has(item.animal_id)) {
+      groups.set(item.animal_id, { name: item.animal_name, items: [] });
+    }
+    groups.get(item.animal_id).items.push(item);
+  }
+  return [...groups.values()];
+};
+
+const renderDigest = (items) => {
+  const groups = groupByAnimal(items);
+  const preheader = `${items.length} tugas perawatan menunggu: ${groups
+    .map((group) => group.name)
+    .join(", ")}.`;
+
+  const animalCards = groups
+    .map(
+      (group) => `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:14px;border:1px solid #e2e8f0;border-radius:12px;">
+        <tr>
+          <td width="5" bgcolor="#10b981" style="background:#10b981;border-radius:12px 0 0 12px;">&nbsp;</td>
+          <td style="padding:16px 18px;">
+            <div style="font-size:16px;font-weight:700;color:#0f172a;">${esc(group.name)}</div>
+            ${group.items
+              .map((item) => {
+                const meta = taskMeta(item.task_type_code);
+                return `
+              <div style="margin-top:12px;padding-top:12px;border-top:1px solid #f1f5f9;">
+                <span style="display:inline-block;padding:3px 9px;border-radius:999px;background:${meta.bg};color:${meta.color};font-size:12px;font-weight:700;">${esc(meta.label)}</span>
+                <span style="display:inline-block;margin-left:6px;padding:3px 9px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:700;">${esc(overdueLabel(item))}</span>
+                <div style="font-size:13px;color:#64748b;margin-top:6px;">
+                  Terakhir: ${formatDate(item.last_done)} · setiap ${item.interval_days} hari
+                </div>
+              </div>`;
+              })
+              .join("")}
+          </td>
+        </tr>
+      </table>`,
+    )
+    .join("");
+
+  return `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="color-scheme" content="light only" />
+  <title>Pengingat MyBestia</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f5f9;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">${esc(preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f5f9">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+          <tr>
+            <td bgcolor="#064e3b" style="background:#064e3b;border-radius:16px 16px 0 0;padding:28px 28px 24px;">
+              <div style="font-size:12px;letter-spacing:2px;color:#a7f3d0;font-weight:700;">🐾 MYBESTIA</div>
+              <div style="font-size:24px;line-height:1.25;color:#ffffff;font-weight:700;margin-top:8px;">Pengingat perawatan</div>
+              <div style="font-size:13px;color:#d1fae5;margin-top:6px;">${formatDate(new Date())}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#ffffff;padding:24px 28px 10px;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;">
+              <div style="font-size:15px;color:#334155;">
+                <strong style="font-size:20px;color:#0f172a;">${items.length} tugas</strong> menunggu di ${groups.length} hewan.
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#ffffff;padding:6px 28px 0;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;">
+              ${animalCards}
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#ffffff;padding:8px 28px 28px;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;border-radius:0 0 16px 16px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td bgcolor="#059669" style="background:#059669;border-radius:10px;">
+                    <a href="${APP_URL}" style="display:inline-block;padding:13px 24px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">Buka MyBestia →</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:18px 12px 6px;font-size:12px;line-height:1.6;color:#94a3b8;">
+              Email otomatis karena pengingat email aktif.<br />
+              <a href="${APP_URL}/pengaturan" style="color:#64748b;text-decoration:underline;">Ubah pengaturan</a>
+              ·
+              <a href="${APP_URL}/pengingat" style="color:#64748b;text-decoration:underline;">Lihat pengingat</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+};
+
+const renderText = (items) => {
+  const groups = groupByAnimal(items);
+  const lines = [
+    "MYBESTIA — Pengingat perawatan",
+    `${items.length} tugas menunggu · ${formatDate(new Date())}`,
+    "",
+  ];
+
+  for (const group of groups) {
+    lines.push(group.name);
+    for (const item of group.items) {
+      lines.push(
+        `- ${taskMeta(item.task_type_code).label} — ${overdueLabel(item)}`,
+      );
+      lines.push(
+        `  Terakhir: ${formatDate(item.last_done)} · setiap ${item.interval_days} hari`,
+      );
+    }
+    lines.push("");
+  }
+
+  lines.push(`Buka MyBestia: ${APP_URL}`);
+  lines.push(`Ubah pengaturan: ${APP_URL}/pengaturan`);
+  return lines.join("\n");
+};
+
+export { renderDigest, renderText };
 
 export default async function handler(req, res) {
   const cronSecret = process.env.CRON_SECRET;
@@ -101,8 +224,9 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           from,
           to: email,
-          subject: `${items.length} tugas perawatan menunggu`,
+          subject: `${items.length} tugas perawatan menunggu · MyBestia`,
           html: renderDigest(items),
+          text: renderText(items),
         }),
       });
 
