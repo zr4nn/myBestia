@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PlusCircle, SearchX, RefreshCw, Bell } from "lucide-react";
+import {
+  PlusCircle,
+  SearchX,
+  RefreshCw,
+  Bell,
+  LayoutGrid,
+  List,
+} from "lucide-react";
 import {
   fetchAnimals,
   fetchEnclosures,
@@ -128,24 +135,55 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
 
   return (
     <div className="space-y-3.5 md:space-y-5">
-      <div className="hidden md:flex md:flex-row md:items-center md:justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
-            Koleksi Satwa
+      <div className="flex items-center justify-between gap-3 px-2 md:px-0">
+        <div className="min-w-0">
+          <h1 className="text-base md:text-xl lg:text-2xl font-bold text-slate-800">
+            Koleksi Saya
           </h1>
-          <p className="text-sm text-slate-500">
-            {animals.length} hewan aktif · {enclosures.length} kandang
+          <p className="text-[11px] md:text-sm text-slate-500 truncate">
+            {filtered.length} dari {animals.length} hewan
+            <span className="hidden md:inline"> · {enclosures.length} kandang</span>
           </p>
         </div>
-        <button
-          className={btnPrimary}
-          onClick={() => setFormModal({ open: true, animal: null })}
-        >
-          <PlusCircle className="w-4 h-4" /> Tambah Hewan
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="bg-slate-100 p-0.5 rounded-lg flex items-center border border-slate-200/60">
+            <button
+              onClick={() => changeView("grid")}
+              aria-label="Tampilan kartu"
+              className={`p-1.5 md:px-2.5 rounded-md text-sm font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === "grid"
+                  ? "bg-white text-emerald-700 shadow-sm"
+                  : "text-slate-500"
+              }`}
+            >
+              <LayoutGrid className="w-4 h-4" />
+              <span className="hidden md:inline text-xs">Kartu</span>
+            </button>
+            <button
+              onClick={() => changeView("table")}
+              aria-label="Tampilan tabel"
+              className={`p-1.5 md:px-2.5 rounded-md text-sm font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
+                viewMode === "table"
+                  ? "bg-white text-emerald-700 shadow-sm"
+                  : "text-slate-500"
+              }`}
+            >
+              <List className="w-4 h-4" />
+              <span className="hidden md:inline text-xs">Tabel</span>
+            </button>
+          </div>
+          <button
+            onClick={() => setFormModal({ open: true, animal: null })}
+            aria-label="Tambah hewan"
+            className="w-9 h-9 md:w-auto md:h-auto md:px-4 md:py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span className="hidden md:inline">Tambah Hewan</span>
+          </button>
+        </div>
       </div>
 
-      <div className="px-2 lg:px-0">
+      <div className="px-2 md:px-0">
         <FilterBar
           searchQuery={search}
           setSearchQuery={setSearch}
@@ -156,15 +194,13 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
           filterEnclosure={filterEnclosure}
           setFilterEnclosure={setFilterEnclosure}
           enclosures={enclosures}
-          viewMode={viewMode}
-          setViewMode={changeView}
         />
       </div>
 
       {reminders.length > 0 && (
         <button
           onClick={() => navigate("/pengingat")}
-          className="mx-2 lg:mx-0 w-auto text-left bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 hover:bg-amber-100 transition-colors cursor-pointer"
+          className="mx-2 md:mx-0 w-auto text-left bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 flex items-center gap-3 hover:bg-amber-100 transition-colors cursor-pointer"
         >
           <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
             <Bell className="w-5 h-5" />
@@ -192,24 +228,6 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
           <span>{error}</span>
           <button className={btnSecondary} onClick={load}>
             <RefreshCw className="w-4 h-4" /> Coba lagi
-          </button>
-        </div>
-      )}
-
-      {!loading && filtered.length > 0 && (
-        <div className="md:hidden flex items-center justify-between px-2 pt-1">
-          <div>
-            <h2 className="text-base font-bold text-slate-800">Koleksi Saya</h2>
-            <p className="text-[11px] text-slate-500">
-              {filtered.length} dari {animals.length} hewan
-            </p>
-          </div>
-          <button
-            onClick={() => setFormModal({ open: true, animal: null })}
-            aria-label="Tambah hewan"
-            className="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-sm transition-colors cursor-pointer"
-          >
-            <PlusCircle className="w-5 h-5" />
           </button>
         </div>
       )}
@@ -271,15 +289,17 @@ export const DashboardPage = ({ profile, onProfileChange, showToast }) => {
           ))}
         </div>
       ) : (
-        <AnimalTable
-          animals={filtered}
-          timezone={profile.timezone}
-          schedulesByAnimal={schedulesByAnimal}
-          onQuickLog={(a, type) => setQuickLog({ open: true, animal: a, type })}
-          onViewDetail={setDetailId}
-          onEdit={(a) => setFormModal({ open: true, animal: a })}
-          onArchive={archiveAnimal}
-        />
+        <div className="px-2 md:px-0">
+          <AnimalTable
+            animals={filtered}
+            timezone={profile.timezone}
+            schedulesByAnimal={schedulesByAnimal}
+            onQuickLog={(a, type) => setQuickLog({ open: true, animal: a, type })}
+            onViewDetail={setDetailId}
+            onEdit={(a) => setFormModal({ open: true, animal: a })}
+            onArchive={archiveAnimal}
+          />
+        </div>
       )}
 
       <AnimalFormModal

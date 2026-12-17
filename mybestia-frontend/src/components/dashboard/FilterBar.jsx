@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Search, LayoutGrid, List, SlidersHorizontal } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { useLookups } from "../../context/LookupsContext";
 
 const filterSelectCls =
@@ -15,8 +15,6 @@ export const FilterBar = ({
   filterEnclosure,
   setFilterEnclosure,
   enclosures,
-  viewMode,
-  setViewMode,
 }) => {
   const lookups = useLookups();
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -93,7 +91,7 @@ export const FilterBar = ({
           <select
             value={filterEnclosure}
             onChange={(e) => setFilterEnclosure(e.target.value)}
-            className={filterSelectCls}
+            className={`${filterSelectCls} col-span-2 lg:col-span-1`}
           >
             <option value="Semua">Semua kandang</option>
             {enclosures.map((enc) => (
@@ -102,35 +100,6 @@ export const FilterBar = ({
               </option>
             ))}
           </select>
-
-          <div className="flex items-center lg:ml-auto">
-            <div className="bg-slate-100 p-0.5 rounded-lg lg:rounded-xl flex items-center border border-slate-200/60">
-              <button
-                onClick={() => setViewMode("grid")}
-                aria-label="Tampilan kartu"
-                className={`p-1.5 lg:p-2 rounded-md lg:rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                  viewMode === "grid"
-                    ? "bg-white text-emerald-700 shadow-sm"
-                    : "text-slate-500"
-                }`}
-              >
-                <LayoutGrid className="w-4 h-4" />
-                <span className="hidden lg:inline text-xs">Kartu</span>
-              </button>
-              <button
-                onClick={() => setViewMode("table")}
-                aria-label="Tampilan tabel"
-                className={`p-1.5 lg:p-2 rounded-md lg:rounded-lg text-sm font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                  viewMode === "table"
-                    ? "bg-white text-emerald-700 shadow-sm"
-                    : "text-slate-500"
-                }`}
-              >
-                <List className="w-4 h-4" />
-                <span className="hidden lg:inline text-xs">Tabel</span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </section>

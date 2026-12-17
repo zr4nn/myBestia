@@ -88,6 +88,7 @@ export const AnimalDetailModal = ({
   const lookups = useLookups();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [section, setSection] = useState("info");
   const [tab, setTab] = useState("feeding");
   const [logs, setLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -117,6 +118,7 @@ export const AnimalDetailModal = ({
 
   useEffect(() => {
     if (!open) return;
+    setSection("info");
     setTab("feeding");
     setLogs([]);
     setDeleteName("");
@@ -145,11 +147,11 @@ export const AnimalDetailModal = ({
   );
 
   useEffect(() => {
-    if (open && detail && DATE_FIELD[tab]) {
+    if (open && section === "history" && detail && DATE_FIELD[tab]) {
       loadLogs(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, detail?.animal?.id, tab]);
+  }, [open, section, detail?.animal?.id, tab]);
 
   const addPhoto = async () => {
     if (!photoFile) return;
@@ -323,6 +325,28 @@ export const AnimalDetailModal = ({
         </p>
       ) : (
         <div className="space-y-5">
+          <div className="flex gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto">
+            {[
+              ["info", "Detail"],
+              ["history", "Riwayat"],
+              ["schedule", "Jadwal"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setSection(value)}
+                className={`flex-1 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  section === value
+                    ? "bg-white text-emerald-700 shadow-sm"
+                    : "text-slate-500"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {section === "info" && (
+            <>
           <div className="relative rounded-2xl overflow-hidden bg-slate-100 h-36 sm:h-48">
             {cover?.url ? (
               <img
@@ -475,7 +499,11 @@ export const AnimalDetailModal = ({
             </div>
           </div>
 
-          <div className="border-t border-slate-100 pt-4">
+            </>
+          )}
+
+          {section === "history" && (
+            <div className="space-y-3">
             <h4 className="text-xs font-semibold text-slate-500 uppercase mb-2 flex items-center gap-1.5">
               <History className="w-3.5 h-3.5 text-emerald-600" /> Riwayat perawatan
             </h4>
@@ -567,9 +595,11 @@ export const AnimalDetailModal = ({
                 )}
               </div>
             )}
-          </div>
+            </div>
+          )}
 
-          <div className="border-t border-slate-100 pt-4">
+          {section === "schedule" && (
+            <div className="space-y-3">
             <h4 className="text-xs font-semibold text-slate-500 uppercase mb-2">
               Jadwal pengingat
             </h4>
@@ -618,7 +648,8 @@ export const AnimalDetailModal = ({
               <Save className="w-4 h-4" />
               {savingSchedule ? "Menyimpan..." : "Simpan jadwal"}
             </button>
-          </div>
+            </div>
+          )}
 
           {archived && (
             <div className="border border-rose-200 bg-rose-50/60 rounded-xl p-4 space-y-2">
