@@ -26,6 +26,13 @@ export const TONE_CLASSES = {
   slate: "bg-slate-100 text-slate-500 border-slate-200",
 };
 
+const TONE_DOTS = {
+  rose: "bg-rose-500",
+  amber: "bg-amber-500",
+  emerald: "bg-emerald-500",
+  slate: "bg-slate-400",
+};
+
 const TaskBox = ({ label, icon: Icon, tone, info, text, date, color, timezone }) => (
   <div className={`${color} rounded-xl p-3 space-y-1`}>
     <div className="flex items-center justify-between gap-2">
@@ -57,10 +64,17 @@ export const AnimalCard = ({
   const canMolt = MOLT_CATEGORIES.includes(animal.category_code);
   const statusLabel = labelOf(lookups.statuses, animal.status_code);
   const compactTasks = [
-    { label: "Pakan", icon: Utensils, info: badges.feeding },
-    { label: "Substrate", icon: Sprout, info: badges.substrate },
+    { type: "feeding", label: "Makan", icon: Utensils, info: badges.feeding },
+    { type: "substrate", label: "Substrate", icon: Sprout, info: badges.substrate },
     ...(canMolt
-      ? [{ label: "Molting", icon: Sparkles, info: badges.molt }]
+      ? [
+          {
+            type: "molt",
+            label: animal.category_code === "reptil" ? "Shed" : "Molt",
+            icon: Sparkles,
+            info: badges.molt,
+          },
+        ]
       : []),
   ];
 
@@ -80,7 +94,8 @@ export const AnimalCard = ({
         </button>
       )}
 
-      <div className="md:hidden flex items-center gap-2.5 p-2.5">
+      <div className="md:hidden">
+        <div className="flex items-center gap-2.5 p-2.5">
         <button
           onClick={() => onViewDetail(animal.id)}
           aria-label={`Detail ${animal.name}`}
@@ -105,7 +120,7 @@ export const AnimalCard = ({
           )}
         </button>
 
-        <div className="min-w-0 flex-1 flex flex-col justify-between gap-1 py-0.5">
+        <div className="min-w-0 flex-1 flex flex-col justify-center gap-1 py-0.5">
           <div className="min-w-0">
             <div className="flex items-baseline justify-between gap-1.5">
               <h3 className="text-sm font-bold text-slate-800 truncate">
@@ -132,38 +147,33 @@ export const AnimalCard = ({
               <span className="truncate">{statusLabel}</span>
             </span>
           </div>
+        </div>
+        </div>
 
-          <div className="flex items-center justify-between gap-1">
-            <div className="flex items-center gap-1">
-              {compactTasks.map(({ label, icon: Icon, info }) => (
-                <span
-                  key={label}
-                  title={`${label}: ${info.label}`}
-                  aria-label={`${label}: ${info.label}`}
-                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border ${TONE_CLASSES[info.tone]}`}
-                >
-                  <Icon className="w-2.5 h-2.5" />
-                </span>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                onClick={() => onQuickLog(animal, "feeding")}
-                className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
-              >
-                <Plus className="w-3 h-3" /> Makan
-              </button>
-              <button
-                onClick={() => onViewDetail(animal.id)}
-                className="p-1 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-md cursor-pointer"
-                title="Detail & riwayat"
-                aria-label="Detail & riwayat"
-              >
-                <Eye className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
+        <div
+          className={`grid ${canMolt ? "grid-cols-4" : "grid-cols-3"} gap-1 px-2.5 pb-2.5`}
+        >
+          {compactTasks.map(({ type, label, icon: Icon, info }) => (
+            <button
+              key={type}
+              onClick={() => onQuickLog(animal, type)}
+              className="relative inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-700 hover:bg-emerald-50 hover:border-emerald-200 active:bg-emerald-100 transition-colors cursor-pointer touch-manipulation"
+            >
+              <Icon className="w-3 h-3 shrink-0" />
+              <span className="truncate">{label}</span>
+              <span
+                className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${
+                  TONE_DOTS[info.tone] || "bg-slate-400"
+                }`}
+              />
+            </button>
+          ))}
+          <button
+            onClick={() => onEdit(animal)}
+            className="inline-flex h-10 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-[10px] font-semibold text-slate-700 hover:bg-amber-50 hover:border-amber-200 active:bg-amber-100 transition-colors cursor-pointer touch-manipulation"
+          >
+            <Pencil className="w-3 h-3 shrink-0" /> Edit
+          </button>
         </div>
       </div>
 
