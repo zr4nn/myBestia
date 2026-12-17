@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Utensils,
   Sprout,
@@ -8,6 +9,7 @@ import {
   Archive,
   Box,
 } from "lucide-react";
+import { PhotoLightbox } from "../common/PhotoLightbox";
 import { useLookups, labelOf } from "../../context/LookupsContext";
 import { buildAnimalBadges, formatDateTime } from "../../utils/dateHelpers";
 import {
@@ -60,6 +62,7 @@ export const AnimalCard = ({
   onArchive,
 }) => {
   const lookups = useLookups();
+  const [preview, setPreview] = useState(null);
   const badges = buildAnimalBadges(animal, schedulesByAnimal, timezone);
   const canMolt = MOLT_CATEGORIES.includes(animal.category_code);
   const statusLabel = labelOf(lookups.statuses, animal.status_code);
@@ -82,8 +85,9 @@ export const AnimalCard = ({
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-300/80 transition-all flex flex-col justify-between overflow-hidden group">
       {animal.coverUrl && (
         <button
-          onClick={() => onViewDetail(animal.id)}
-          className="hidden md:block h-36 w-full overflow-hidden cursor-pointer"
+          onClick={() => setPreview(animal.coverUrl)}
+          aria-label={`Preview foto ${animal.name}`}
+          className="hidden md:block h-36 w-full overflow-hidden cursor-zoom-in"
         >
           <img
             src={animal.coverUrl}
@@ -97,9 +101,19 @@ export const AnimalCard = ({
       <div className="md:hidden">
         <div className="flex items-center gap-2.5 p-2.5">
         <button
-          onClick={() => onViewDetail(animal.id)}
-          aria-label={`Detail ${animal.name}`}
-          className="w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-slate-100 cursor-pointer"
+          onClick={() =>
+            animal.coverUrl
+              ? setPreview(animal.coverUrl)
+              : onViewDetail(animal.id)
+          }
+          aria-label={
+            animal.coverUrl
+              ? `Preview foto ${animal.name}`
+              : `Detail ${animal.name}`
+          }
+          className={`w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-slate-100 ${
+            animal.coverUrl ? "cursor-zoom-in" : "cursor-pointer"
+          }`}
         >
           {animal.coverUrl ? (
             <img
@@ -293,6 +307,12 @@ export const AnimalCard = ({
           </button>
         </div>
       </div>
+
+      <PhotoLightbox
+        src={preview}
+        alt={animal.name}
+        onClose={() => setPreview(null)}
+      />
     </div>
   );
 };

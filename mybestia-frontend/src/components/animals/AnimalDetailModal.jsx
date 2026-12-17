@@ -45,6 +45,7 @@ import {
 } from "../common/ui";
 import { CategoryIcon } from "../common/CategoryIcon";
 import { StatusBadge } from "../common/StatusBadge";
+import { PhotoLightbox } from "../common/PhotoLightbox";
 
 const LOG_LIMIT = 20;
 const DATE_FIELD = { feeding: "fed_at", substrate: "changed_at", molt: "molted_at" };
@@ -98,6 +99,7 @@ export const AnimalDetailModal = ({
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [deleteName, setDeleteName] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [preview, setPreview] = useState(null);
 
   const loadDetail = useCallback(async () => {
     if (!animalId) return;
@@ -327,7 +329,10 @@ export const AnimalDetailModal = ({
                 src={cover.url}
                 alt={animal.name}
                 loading="lazy"
-                className="w-full h-full object-cover"
+                onClick={() =>
+                  setPreview({ src: cover.url, alt: animal.name })
+                }
+                className="w-full h-full object-cover cursor-zoom-in"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-emerald-500 bg-emerald-50">
@@ -411,7 +416,13 @@ export const AnimalDetailModal = ({
                       src={photo.url}
                       alt={photo.caption || animal.name}
                       loading="lazy"
-                      className="w-full h-24 object-cover"
+                      onClick={() =>
+                        setPreview({
+                          src: photo.url,
+                          alt: photo.caption || animal.name,
+                        })
+                      }
+                      className="w-full h-24 object-cover cursor-zoom-in"
                     />
                     {photo.is_cover && (
                       <span className="absolute top-1 left-1 bg-emerald-600 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-full">
@@ -638,6 +649,12 @@ export const AnimalDetailModal = ({
           )}
         </div>
       )}
+
+      <PhotoLightbox
+        src={preview?.src}
+        alt={preview?.alt || animal?.name}
+        onClose={() => setPreview(null)}
+      />
     </Modal>
   );
 };
